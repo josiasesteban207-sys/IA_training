@@ -45,6 +45,7 @@ AI_TRAINER puede proponer experimentos, ejecutar trabajos dentro de límites def
 - Registrar origen, versión y hash de datasets y modelos.
 - Mantener separación entre experimentos y artefactos aprobados.
 - Permitir cancelar trabajos y limpiar recursos.
+- No sobrescribir artefactos existentes sin una opción explícita.
 
 ## Etapas
 
@@ -58,7 +59,6 @@ AI_TRAINER puede proponer experimentos, ejecutar trabajos dentro de límites def
 
 La secuencia puede solaparse, pero el runner remoto se conectará después de definir los contratos y la política de datos. Esto evita acoplar el producto a un proveedor.
 
-
 ## Resource Intelligence (fase inicial)
 
 La gestión de recursos se implementa en módulos independientes:
@@ -70,16 +70,26 @@ La gestión de recursos se implementa en módulos independientes:
 
 Las estimaciones temporales permanecen sin valor cuando no existe calibración suficiente. No se inventan tiempos ni picos de memoria a partir del tamaño del dataset. Esta fase no inicia trabajos, borra datos, pausa procesos ni transfiere archivos. La aprobación humana y los límites de ejecución siguen siendo obligatorios para la futura integración con el orquestador.
 
-
-## Contrato común de motores (implementación inicial)
+## Contrato común de motores
 
 El paquete `core/engines` define una interfaz independiente del framework:
 
-- `TrainingRequest`: identifica experimento, familia, configuración y destino de ejecución.
-- `TrainingEngine`: contrato que cada adaptador implementa con `validate()` y `train()`.
+- `TrainingRequest`: identifica experimento, familia, configuración y destino.
+- `TrainingEngine`: contrato de adaptadores con `validate()` y `train()`.
 - `TrainingResult`: normaliza estado, métricas, artefactos y metadatos.
 - `TrainingEngineRegistry`: registra motores explícitamente y despacha por familia.
 
-El registro exige aprobación explícita antes de invocar un motor. Si el destino es remoto, también exige autorización explícita de transferencia de datos. La validación de configuración ocurre antes del entrenamiento. Registrar una familia no instala frameworks ni inicia procesos automáticamente.
+El registro exige aprobación explícita antes de invocar un motor. Si el destino es remoto, también exige autorización explícita de transferencia de datos. La validación de configuración ocurre antes del entrenamiento.
 
-Esta entrega establece el contrato y las pruebas con un motor simulado. Todavía no registra adaptadores productivos de scikit-learn, PyTorch o Transformers, ni implementa ejecución remota.
+## Motor ML clásico: primera implementación
+
+`SklearnMLEngine` implementa la familia `ml` para datasets CSV con características numéricas:
+
+- Clasificación: regresión logística y Random Forest.
+- Regresión: Ridge y Random Forest.
+- Imputación de valores faltantes en características; escalado en modelos lineales.
+- Métricas de clasificación: accuracy, F1 macro y F1 ponderado.
+- Métricas de regresión: MAE, RMSE y R².
+- Artefactos serializados con joblib, incluyendo pipeline, columnas y metadatos.
+
+La primera versión requiere que el usuario proporcione dataset, columna objetivo y carpeta de artefactos. No descarga datos, no explora carpetas automáticamente y no sobrescribe un artefacto existente salvo autorización explícita. Las características categóricas y el preprocesamiento avanzado quedan para una siguiente iteración. El motor ML no utiliza CUDA porque estos estimadores de scikit-learn se ejecutan en CPU; CUDA se aprovechará en los adaptadores PyTorch/Deep Learning y LLM.
