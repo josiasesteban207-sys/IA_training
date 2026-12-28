@@ -91,6 +91,9 @@ def _validate_report(report: Mapping[str, object]) -> tuple[str, dict[str, dict[
                 raise ValueError("Las puntuaciones deben ser finitas y estar entre 0 y 1.")
             normalized_scores[dimension] = value
         normalized[case_id] = normalized_scores
+    dimension_sets = {tuple(sorted(scores)) for scores in normalized.values()}
+    if len(dimension_sets) != 1:
+        raise ValueError("Todos los casos deben usar las mismas dimensiones.")
     return evaluator_id, normalized
 
 
@@ -143,6 +146,9 @@ def run_evaluation(
             "finding_codes": list(result.finding_codes),
         })
 
+    dimension_sets = {tuple(sorted(item["scores"])) for item in results}
+    if len(dimension_sets) != 1:
+        raise ValueError("Todos los casos deben usar las mismas dimensiones.")
     summary = {
         dimension: {
             "mean": statistics.fmean(values),
@@ -187,9 +193,9 @@ def build_evidence_audit(entries: Sequence[EvidenceAuditEntry]) -> dict[str, obj
     if any(not isinstance(item, str) or not item.strip() for item in ids) or len(set(ids)) != len(ids):
         raise ValueError("Los case_id deben ser únicos y no vacíos.")
     for entry in entries:
-        if entry.support_status not in _SUPPORT_STATES:
+        if not isinstance(entry.support_status, str) or entry.support_status not in _SUPPORT_STATES:
             raise ValueError("support_status no reconocido.")
-        if entry.contradiction_status not in _CONTRADICTION_STATES:
+        if not isinstance(entry.contradiction_status, str) or entry.contradiction_status not in _CONTRADICTION_STATES:
             raise ValueError("contradiction_status no reconocido.")
         if isinstance(entry.evidence_count, bool) or not isinstance(entry.evidence_count, int) or entry.evidence_count < 0:
             raise ValueError("evidence_count debe ser un entero no negativo.")
