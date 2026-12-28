@@ -170,7 +170,7 @@ def test_corrupt_journal_fails_closed_before_adapter_call(tmp_path):
 
     with pytest.raises(LedgerCorruptionError):
         execute_durable_workflow(
-            plan, policies, approvals, Adapter(), DurableExecutionLedger(path), now=NOW
+            plan, policies, approvals, adapter, DurableExecutionLedger(path), now=NOW
         )
     assert adapter.calls == []
 
