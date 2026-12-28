@@ -44,8 +44,9 @@ the larger of the configured floor and the scaled population standard
 deviation of historical run means. This is a monitoring heuristic, not a
 statistical guarantee. Domain owners should set and review minimum tolerances.
 
-Pass the resulting dimension thresholds to `analyze_evaluation_regressions`
-using the `thresholds` mapping.
+Pass the complete result directly to `analyze_evaluation_regressions` as its
+`thresholds` argument. The evaluator ID and dimension set are checked before
+using the derived tolerances.
 
 ## Interpretation and safeguards
 
