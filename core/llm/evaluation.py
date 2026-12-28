@@ -14,6 +14,8 @@ def _tokens(value: str) -> list[str]:
 
 def evaluate_text_pairs(predictions: Sequence[str], references: Sequence[str]) -> dict[str, Any]:
     """Compute exact match and micro token F1 over paired text outputs."""
+    if isinstance(predictions, (str, bytes)) or isinstance(references, (str, bytes)):
+        raise TypeError("predictions y references deben ser secuencias de textos, no cadenas individuales.")
     if not predictions or len(predictions) != len(references):
         raise ValueError("predictions y references deben tener la misma longitud no vacía.")
     if any(not isinstance(value, str) for value in (*predictions, *references)):
