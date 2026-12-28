@@ -571,6 +571,10 @@ def main() -> None:
         "test_accuracy": float(test_accuracy),
         "macro_f1": float(macro_f1),
         "best_epoch": best_epoch,
+        "best_validation_loss": float(best_val_loss),
+        "best_validation_macro_f1": float(best_val_macro_f1),
+        "selection_metric": args.selection_metric,
+        "selection_value": float(best_selection_value),
     }, final_path)
 
     # Exportación a opset 18: evita la conversión fallida a opset 12.
