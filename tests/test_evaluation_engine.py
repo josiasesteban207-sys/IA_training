@@ -62,3 +62,34 @@ def test_policy_keeps_custom_metrics_higher_is_better():
     policy = EvaluationPolicy(nombre="custom", metricas_minimas={"custom_score": 0.5})
     decision = EvaluationPolicyEngine().evaluar(result, policy)
     assert decision.estado == "mejorar"
+
+
+def test_empty_policy_never_approves_by_vacuous_truth():
+    result = EvaluationEngine().evaluar_clasificacion([0, 1], [0, 1])
+    policy = EvaluationPolicy(nombre="empty")
+    decision = EvaluationPolicyEngine().evaluar(result, policy)
+
+    assert decision.estado == "mejorar"
+    assert decision.metricas_cumplidas == {}
+
+
+@pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), float("-inf"), "invalid"])
+def test_policy_rejects_non_finite_or_non_numeric_metrics(bad_value):
+    result = type("Result", (), {"metricas": {"f1_macro": bad_value}})()
+    policy = EvaluationPolicy(
+        nombre="emotion-v2",
+        metricas_minimas={"f1_macro": 0.5},
+        metricas_criticas=["f1_macro"],
+    )
+
+    decision = EvaluationPolicyEngine().evaluar(result, policy)
+    assert decision.estado == "rechazado"
+    assert decision.metricas_cumplidas["f1_macro"] is False
+
+
+def test_policy_rejects_non_finite_thresholds():
+    result = type("Result", (), {"metricas": {"f1_macro": 0.9}})()
+    policy = EvaluationPolicy(nombre="invalid", metricas_minimas={"f1_macro": float("nan")})
+
+    with pytest.raises(ValueError):
+        EvaluationPolicyEngine().evaluar(result, policy)
