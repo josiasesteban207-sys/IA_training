@@ -382,7 +382,10 @@ class PyTorchDLEngine:
 
 
         finally:
-            resource_summary = resource_monitor.stop()
+            try:
+                resource_summary = resource_monitor.stop()
+            except Exception as error:
+                resource_summary = {"sample_count": 0, "monitor_warning": str(error)}
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         training_elapsed = time.perf_counter() - training_started_at
@@ -428,7 +431,7 @@ class PyTorchDLEngine:
             int(torch.cuda.max_memory_allocated(device))
             if device.type == "cuda" else None
         )
-        telemetry_warning = None
+        telemetry_warnings = []
         telemetry_analysis = analyze_resource_usage(preflight, resource_summary)
         resource_history_path = Path(str(config.get("resource_telemetry_path", artifact_dir / "telemetry" / "resource_runs.jsonl"))).expanduser()
         try:
@@ -437,6 +440,9 @@ class PyTorchDLEngine:
                 model_family="dl",
                 summary={**resource_summary, "training_elapsed_seconds": training_elapsed, "steps_per_second": measured_steps_per_second, "analysis": telemetry_analysis},
             )
+        except OSError as error:
+            telemetry_warnings.append(f"No se pudo guardar la telemetría de recursos: {error}")
+        try:
             calibration_store.append(CalibrationRecord.create(
                 signature=signature,
                 experiment_id=request.experiment_id,
@@ -445,7 +451,8 @@ class PyTorchDLEngine:
                 peak_vram_bytes=peak_memory,
             ))
         except OSError as error:
-            telemetry_warning = f"No se pudo guardar la calibración local: {error}"
+            telemetry_warnings.append(f"No se pudo guardar la calibración local: {error}")
+        telemetry_warning = "; ".join(telemetry_warnings) or None
         return TrainingResult(
             experiment_id=request.experiment_id,
             model_family="dl",
