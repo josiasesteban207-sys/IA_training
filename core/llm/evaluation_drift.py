@@ -190,9 +190,11 @@ def compare_score_distributions(
         }
 
     adequate = len(reference) >= minimum and len(current) >= minimum
+    # Preserve an observed signal while exposing sample adequacy separately.
+    # The signal requests human review; it is not a statistically conclusive finding.
     status = (
-        "insufficient_evidence" if not adequate
-        else "distribution_shift" if shifted
+        "distribution_shift" if shifted
+        else "insufficient_evidence" if not adequate
         else "within_thresholds"
     )
     return {
