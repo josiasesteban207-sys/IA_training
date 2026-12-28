@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -124,7 +125,7 @@ class DurableExecutionLedger:
                     raise LedgerCorruptionError(f"Cadena rota en línea {index}.")
                 body = {key: item[key] for key in required if key != "event_hash"}
                 expected = _event_hash(body)
-                if not isinstance(item["event_hash"], str) or not hashlib.compare_digest(
+                if not isinstance(item["event_hash"], str) or not hmac.compare_digest(
                     item["event_hash"], expected
                 ):
                     raise LedgerCorruptionError(f"Hash inválido en línea {index}.")
