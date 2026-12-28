@@ -10,6 +10,7 @@ from typing import Any
 
 from core.engines.contracts import TrainingRequest, TrainingResult
 from core.llm.adapters import attach_lora_adapter
+from core.llm.compatibility import validate_model_tokenizer_compatibility
 from core.llm.budget import enforce_llm_resource_limits
 from core.llm.local_model import load_local_tokenizer
 from core.llm.model_loader import load_local_causal_lm
@@ -126,6 +127,7 @@ class LocalLLMSFTEngine:
         )
         dataset_summary = summarize_sft_examples(examples)
         model, _ = load_local_causal_lm(model_dir, device=device)
+        compatibility = validate_model_tokenizer_compatibility(model, tokenizer)
         model.config.pad_token_id = tokenizer.pad_token_id
         if bool(config.get("gradient_checkpointing", False)):
             model.config.use_cache = False
@@ -211,6 +213,7 @@ class LocalLLMSFTEngine:
                 "device": device, "remote_code_execution": False,
                 "network_downloads": False,
                 "loss_masking": "assistant_tokens_only",
+                "model_tokenizer_compatibility": compatibility,
                 "assistant_loss_mask_required": True,
                 "human_review_required": True,
                 "resource_preflight": preflight,
