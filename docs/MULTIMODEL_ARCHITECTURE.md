@@ -57,3 +57,15 @@ AI_TRAINER puede proponer experimentos, ejecutar trabajos dentro de límites def
 7. Optimización, monitorización y centro de control.
 
 La secuencia puede solaparse, pero el runner remoto se conectará después de definir los contratos y la política de datos. Esto evita acoplar el producto a un proveedor.
+
+
+## Resource Intelligence (fase inicial)
+
+La gestión de recursos se implementa en módulos independientes:
+
+- core/storage: inspección de unidades, reserva mínima de espacio y estructura de carpetas no destructiva.
+- core/telemetry: captura puntual de CPU, RAM y memoria CUDA cuando los sensores están disponibles.
+- core/planning: cálculo de pasos, estimación temporal calibrada por piloto/throughput y almacenamiento declarado.
+- core/planning/forecast_report.py: informe JSON con series listas para gráficos de uso actual, picos previstos y escenarios de duración.
+
+Las estimaciones temporales permanecen sin valor cuando no existe calibración suficiente. No se inventan tiempos ni picos de memoria a partir del tamaño del dataset. Esta fase no inicia trabajos, borra datos, pausa procesos ni transfiere archivos. La aprobación humana y los límites de ejecución siguen siendo obligatorios para la futura integración con el orquestador.
