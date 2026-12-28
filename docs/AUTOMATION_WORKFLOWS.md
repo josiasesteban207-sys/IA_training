@@ -11,7 +11,7 @@ Etapas 84–87. Este bloque amplía la automatización supervisada con workflows
 
 ## Ejemplo
 
-\`\`\`python
+```python
 from datetime import datetime, timedelta, timezone
 from core.supervised_automation import (
     ActionRequest, AutomationPolicy, PolicyRegistry, record_human_approval,
@@ -59,7 +59,7 @@ approvals = {
     for step in plan.steps
 }
 # execute_workflow requiere un ActionAdapter explícito y un ExecutionLedger.
-\`\`\`
+```
 
 ## Límites operativos
 
