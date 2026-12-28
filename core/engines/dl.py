@@ -405,6 +405,10 @@ class PyTorchDLEngine:
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         memory = cuda_memory_snapshot(device)
+        peak_memory = (
+            int(torch.cuda.max_memory_allocated(device))
+            if device.type == "cuda" else None
+        )
         telemetry_warning = None
         try:
             calibration_store.append(CalibrationRecord.create(
@@ -416,10 +420,6 @@ class PyTorchDLEngine:
             ))
         except OSError as error:
             telemetry_warning = f"No se pudo guardar la calibración local: {error}"
-        peak_memory = (
-            int(torch.cuda.max_memory_allocated(device))
-            if device.type == "cuda" else None
-        )
         return TrainingResult(
             experiment_id=request.experiment_id,
             model_family="dl",
