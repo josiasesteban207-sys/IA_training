@@ -25,6 +25,10 @@ class SklearnMLEngine:
 
     def validate(self, request: TrainingRequest) -> None:
         config = request.config
+        if request.target.mode != "local":
+            raise NotImplementedError(
+                "SklearnMLEngine solo admite ejecución local; el runner remoto aún no está implementado."
+            )
         task = config.get("task")
         estimator = config.get("estimator")
         dataset_path = config.get("dataset_path")
