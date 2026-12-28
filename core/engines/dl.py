@@ -342,43 +342,47 @@ class PyTorchDLEngine:
         resource_monitor = ResourceMonitor(storage_path=artifact_dir, interval_seconds=float(config.get("telemetry_interval_seconds", 1.0)))
         training_started_at = time.perf_counter()
         resource_monitor.start()
-        for epoch in range(1, epochs + 1):
-            model.train()
-            for images, labels in train_loader:
-                images = images.to(device, non_blocking=device.type == "cuda")
-                labels = labels.to(device, non_blocking=device.type == "cuda")
-                optimizer.zero_grad(set_to_none=True)
-                with autocast_context(runtime):
-                    logits = model(images)
-                    loss = criterion(logits, labels)
-                scaler.scale(loss).backward()
-                scaler.step(optimizer)
-                scaler.update()
-
-            model.eval()
-            losses, actual, predicted = [], [], []
-            with torch.no_grad():
-                for images, labels in validation_loader:
+        try:
+            for epoch in range(1, epochs + 1):
+                model.train()
+                for images, labels in train_loader:
                     images = images.to(device, non_blocking=device.type == "cuda")
                     labels = labels.to(device, non_blocking=device.type == "cuda")
+                    optimizer.zero_grad(set_to_none=True)
                     with autocast_context(runtime):
                         logits = model(images)
                         loss = criterion(logits, labels)
-                    losses.append(float(loss.detach().float().cpu()))
-                    predicted.extend(logits.argmax(dim=1).cpu().tolist())
-                    actual.extend(labels.cpu().tolist())
+                    scaler.scale(loss).backward()
+                    scaler.step(optimizer)
+                    scaler.update()
 
-            validation_loss = sum(losses) / max(1, len(losses))
-            if validation_loss < best_loss:
-                best_loss = validation_loss
-                best_epoch = epoch
-                best_state = {
-                    key: value.detach().cpu().clone()
-                    for key, value in model.state_dict().items()
-                }
-                best_actual = list(actual)
-                best_predicted = list(predicted)
+                model.eval()
+                losses, actual, predicted = [], [], []
+                with torch.no_grad():
+                    for images, labels in validation_loader:
+                        images = images.to(device, non_blocking=device.type == "cuda")
+                        labels = labels.to(device, non_blocking=device.type == "cuda")
+                        with autocast_context(runtime):
+                            logits = model(images)
+                            loss = criterion(logits, labels)
+                        losses.append(float(loss.detach().float().cpu()))
+                        predicted.extend(logits.argmax(dim=1).cpu().tolist())
+                        actual.extend(labels.cpu().tolist())
 
+                validation_loss = sum(losses) / max(1, len(losses))
+                if validation_loss < best_loss:
+                    best_loss = validation_loss
+                    best_epoch = epoch
+                    best_state = {
+                        key: value.detach().cpu().clone()
+                        for key, value in model.state_dict().items()
+                    }
+                    best_actual = list(actual)
+                    best_predicted = list(predicted)
+
+
+        finally:
+            resource_summary = resource_monitor.stop()
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         training_elapsed = time.perf_counter() - training_started_at
