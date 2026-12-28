@@ -73,8 +73,12 @@ calendar dates, causal explanations, or a change point.
 ## Consolidated report
 
 `build_evaluation_drift_report` combines a current comparison with optional
-temporal analysis. A detected shift takes precedence over insufficient
-evidence in a separate analysis, so an actionable signal is not hidden.
+temporal analysis. Evidence sufficiency and observed signals are reported separately. The
+`status` field remains `insufficient_evidence` when sample sizes are
+below the configured minimum, while `shift_detected` and
+`shifted_dimensions` preserve any observed signal for human review. The
+consolidated `overall_status` becomes `review_required` when either
+current or temporal analysis detects a shift, even if another sample is too small.
 
 ## Interpretation and safeguards
 
