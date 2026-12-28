@@ -169,3 +169,26 @@ def test_rejects_invalid_minimum_run_count():
             _snapshot("run-1", 0.8, 0.7),
             _snapshot("run-2", 0.8, 0.7),
         ], minimum_runs=1)
+
+
+def test_rejects_snapshot_with_fewer_than_two_groups():
+    snapshot = _snapshot("run-2", 0.8, 0.7)
+    snapshot["group_sample_counts"] = {"A": 12}
+    snapshot["dimensions"]["quality"] = {"A": 0.8}
+    with pytest.raises(ValueError, match="dos grupos"):
+        monitor_evaluation_slice_trends([
+            _snapshot("run-1", 0.8, 0.7),
+            snapshot,
+            _snapshot("run-3", 0.8, 0.7),
+        ])
+
+
+def test_rejects_group_counts_that_do_not_match_dimension_means():
+    snapshot = _snapshot("run-2", 0.8, 0.7)
+    snapshot["group_sample_counts"] = {"A": 12, "C": 12}
+    with pytest.raises(ValueError, match="Medias por grupo incompletas"):
+        monitor_evaluation_slice_trends([
+            _snapshot("run-1", 0.8, 0.7),
+            snapshot,
+            _snapshot("run-3", 0.8, 0.7),
+        ])
