@@ -126,3 +126,6 @@ La duración queda sin calibrar hasta contar con un piloto o throughput históri
 El motor DL mantiene un historial JSONL local de mediciones mínimas: firma del modelo, dispositivo, precisión, tamaño de imagen, batch size, workers, pasos, duración y pico de VRAM. No registra rutas ni contenidos de datasets. La firma debe coincidir exactamente para reutilizar una medición, evitando mezclar resultados de CPU/GPU, precisión o configuraciones distintas.
 
 Se requieren al menos tres ejecuciones comparables antes de estimar duración con la mediana del throughput; con menos muestras el pronóstico permanece sin calibrar. El historial es append-only y no elimina ejecuciones previas. La escritura de telemetría es secundaria: si falla, el entrenamiento ya completado conserva su artefacto y devuelve una advertencia en metadatos.
+
+
+El cálculo de pasos utiliza la partición real de entrenamiento después de separar validación por clase, de modo que el pronóstico no cuente imágenes reservadas para validación como pasos de optimización. La firma de calibración también distingue arquitectura, dispositivo, precisión, tamaño de imagen, batch size y workers.
