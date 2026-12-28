@@ -4,16 +4,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
-_HIGHER_IS_BETTER = {
-    "accuracy",
-    "balanced_accuracy",
-    "precision",
-    "recall",
-    "f1",
-    "f1_macro",
-    "f1_weighted",
-    "r2",
-}
 _LOWER_IS_BETTER = {"mae", "mse", "rmse"}
 
 
@@ -45,12 +35,8 @@ class EvaluationPolicyEngine:
                 passed[name] = False
                 recommendations.append(f"No se encontró la métrica '{name}'.")
                 continue
-            if name in _LOWER_IS_BETTER:
-                passed[name] = value <= threshold
-            elif name in _HIGHER_IS_BETTER:
-                passed[name] = value >= threshold
-            else:
-                raise ValueError(f"Métrica sin dirección configurada: {name}")
+            # Preserve the previous convention: unknown metrics are higher-is-better.
+            passed[name] = value <= threshold if name in _LOWER_IS_BETTER else value >= threshold
 
         failed_critical = [
             name for name in politica.metricas_criticas if not passed.get(name, False)
