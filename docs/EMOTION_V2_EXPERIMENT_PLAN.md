@@ -29,12 +29,12 @@ los artefactos actuales ni confundir accuracy con calidad equilibrada por clase.
 - `--imbalance-strategy weighted_sampler`: muestreo con reemplazo y pesos inversamente proporcionales a la frecuencia; la pérdida no aplica pesos adicionales.
 - `--imbalance-strategy none`: entropía cruzada sin reponderación, como control.
 
-Ejecutar cada estrategia con la misma semilla, partición, arquitectura y presupuesto de épocas. Cambiar solo la estrategia entre ejecuciones. El test permanece reservado hasta elegir el candidato final.
+Ejecutar cada estrategia con la misma semilla, partición, arquitectura y presupuesto de épocas. Cambiar solo la estrategia entre ejecuciones. El test permanece reservado hasta elegir el candidato final. Cada experimento usa una carpeta de salida distinta; el entrenador rechaza sobrescribir artefactos existentes salvo que se indique explícitamente `--overwrite-output`.
 
 Ejemplos desde la raíz del repositorio:
 
 ```powershell
-python -m core.trainers.train_facial_emotion_gisam --imbalance-strategy class_weighted --selection-metric macro_f1 --seed 42
+python -m core.trainers.train_facial_emotion_gisam --imbalance-strategy class_weighted --selection-metric macro_f1 --seed 42 --output runs/class_weighted
 python -m core.trainers.train_facial_emotion_gisam --imbalance-strategy focal_loss --focal-gamma 2.0 --selection-metric macro_f1 --seed 42 --output runs/focal_loss
 python -m core.trainers.train_facial_emotion_gisam --imbalance-strategy weighted_sampler --selection-metric macro_f1 --seed 42 --output runs/weighted_sampler
 ```
