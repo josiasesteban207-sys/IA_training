@@ -14,6 +14,7 @@ from core.llm.benchmark import (
 )
 from core.llm.benchmark_dataset import inspect_benchmark_jsonl
 from core.llm.benchmark_report import save_benchmark_report
+from core.llm.evaluation import tokenize_text
 from core.llm.compatibility import (
     build_model_fingerprint, inspect_lora_adapter, save_model_fingerprint, validate_adapter_base_compatibility,
     validate_model_tokenizer_compatibility,
@@ -29,5 +30,5 @@ __all__ = [
     "validate_model_tokenizer_compatibility",
     "inspect_benchmark_jsonl", "compare_benchmark_outputs",
     "bootstrap_paired_delta", "compare_benchmark_outputs_with_confidence",
-    "save_benchmark_report",
+    "save_benchmark_report", "tokenize_text",
 ]
