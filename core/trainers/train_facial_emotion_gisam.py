@@ -474,6 +474,9 @@ def main() -> None:
             f"Ya existen artefactos en {args.output}: {names}. "
             "Usa otra carpeta con --output o confirma el reemplazo con --overwrite-output."
         )
+    if collisions and args.overwrite_output:
+        for artifact in collisions:
+            artifact.unlink()
 
     best_val_loss = float("inf")
     best_val_macro_f1 = float("-inf")
