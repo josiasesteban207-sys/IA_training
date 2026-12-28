@@ -438,7 +438,7 @@ class PyTorchDLEngine:
             ExperimentTelemetryStore(resource_history_path).append(
                 experiment_id=request.experiment_id,
                 model_family="dl",
-                summary={**resource_summary, "training_elapsed_seconds": training_elapsed, "steps_per_second": measured_steps_per_second, "analysis": telemetry_analysis},
+                summary={**resource_summary, "training_elapsed_seconds": training_elapsed, "steps_per_second": measured_steps_per_second, "storage_consumption_delta_bytes": telemetry_analysis.get("storage_consumption_delta_bytes"), "analysis": telemetry_analysis},
             )
         except OSError as error:
             telemetry_warnings.append(f"No se pudo guardar la telemetría de recursos: {error}")
