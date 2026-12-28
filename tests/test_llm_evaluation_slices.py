@@ -27,6 +27,8 @@ def test_detects_clear_group_disparity_with_adjusted_interval():
     assert quality["maximum_mean_gap"] == pytest.approx(0.55)
     assert quality["confidence_interval"]["lower"] == pytest.approx(0.55)
     assert quality["confidence_interval"]["familywise_adjustment"] == "bonferroni"
+    assert quality["confidence_interval"]["familywise_confidence_level"] == pytest.approx(0.95)
+    assert quality["confidence_interval"]["level"] == pytest.approx(0.975)
     assert report["causation_established"] is False
     assert report["automated_decision"] is False
 
