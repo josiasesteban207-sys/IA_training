@@ -34,4 +34,8 @@ def enforce_llm_resource_limits(
                 f"y el límite es {limits.max_storage_mb} MiB."
             )
     if plan.get("status") == "blocked":
-        raise MemoryError("; ".join(plan.get("reasons", ["Recursos insuficientes."])))
+        reasons = plan.get("reasons", ["Recursos insuficientes."])
+        message = "; ".join(reasons)
+        if any("espacio" in reason.lower() or "artefacto" in reason.lower() for reason in reasons):
+            raise OSError(message)
+        raise MemoryError(message)
