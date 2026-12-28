@@ -305,6 +305,10 @@ def main() -> None:
         help="Estrategia de tratamiento del desbalance para comparar experimentos."
     )
     parser.add_argument("--focal-gamma", type=float, default=2.0)
+    parser.add_argument(
+        "--overwrite-output", action="store_true",
+        help="Permite reemplazar artefactos existentes en la carpeta de salida."
+    )
     args = parser.parse_args()
 
     if args.epochs < 1 or args.batch_size < 1:
@@ -461,6 +465,15 @@ def main() -> None:
     final_path = args.output / "face_emotion_final.pth"
     onnx_path = args.output / "face_emotion.onnx"
     report_path = args.output / "training_report.json"
+
+    existing_artifacts = [best_path, final_path, onnx_path, report_path]
+    collisions = [path for path in existing_artifacts if path.exists()]
+    if collisions and not args.overwrite_output:
+        names = ", ".join(path.name for path in collisions)
+        raise FileExistsError(
+            f"Ya existen artefactos en {args.output}: {names}. "
+            "Usa otra carpeta con --output o confirma el reemplazo con --overwrite-output."
+        )
 
     best_val_loss = float("inf")
     best_val_macro_f1 = float("-inf")
