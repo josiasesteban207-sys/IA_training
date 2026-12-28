@@ -209,3 +209,18 @@ def test_rejects_non_mapping_records_and_oversized_batches():
             {"case_id": str(index), "predicted_score": 0.5, "reference_score": 0.5}
             for index in range(100_001)
         ])
+
+
+
+def test_consolidated_report_preserves_signal_when_other_dataset_is_insufficient():
+    report = build_calibration_report(
+        _score_rows([0.5, 0.6]),
+        _confidence_rows([0.9] * 10, [True] * 2 + [False] * 8),
+        minimum_score_cases=10,
+        minimum_confidence_samples=10,
+        bin_count=2,
+        minimum_bin_samples=5,
+    )
+    assert report["score_calibration"]["status"] == "insufficient_evidence"
+    assert report["confidence_calibration"]["status"] == "overconfidence_signal"
+    assert report["overall_status"] == "review_required"
