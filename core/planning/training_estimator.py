@@ -39,6 +39,8 @@ class TrainingRequest:
             raise ValueError("pilot_seconds debe ser positivo.")
         if self.pilot_steps is not None and self.pilot_steps <= 0:
             raise ValueError("pilot_steps debe ser positivo.")
+        if self.calibration_samples < 0:
+            raise ValueError("calibration_samples no puede ser negativo.")
 
 
 @dataclass(frozen=True)
@@ -71,7 +73,9 @@ def estimate_training(request: TrainingRequest) -> TrainingForecast:
         expected = base * request.safety_factor
         optimistic = base * max(1.0, request.safety_factor * 0.85)
         conservative = base * request.safety_factor * 1.5
-        confidence = "medium" if request.pilot_steps and request.pilot_steps >= 20 else "low"
+        confidence = "high" if request.calibration_samples >= 10 else (
+            "medium" if request.calibration_samples >= 3 or (request.pilot_steps and request.pilot_steps >= 20) else "low"
+        )
     else:
         expected = optimistic = conservative = None
         confidence = "low"
