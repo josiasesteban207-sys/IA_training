@@ -22,7 +22,7 @@ from core.llm.semantic_evaluation import (
 )
 from core.llm.evaluation_governance import (
     AdversarialCaseResult, build_governance_record, calibrate_evaluator,
-    detect_group_bias, summarize_adversarial_audit,
+    detect_group_bias, summarize_adversarial_audit, verify_governance_record,
 )
 from core.llm.compatibility import (
     build_model_fingerprint, inspect_lora_adapter, save_model_fingerprint, validate_adapter_base_compatibility,
@@ -45,4 +45,5 @@ __all__ = [
     "summarize_run_consistency",
     "AdversarialCaseResult", "build_governance_record",
     "calibrate_evaluator", "detect_group_bias", "summarize_adversarial_audit",
+    "verify_governance_record",
 ]
