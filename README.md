@@ -98,7 +98,7 @@ python finalize_facial_emotion.py --output models_mejorado --device cuda
 
 El directorio indicado por `--output` (por defecto `models_mejorado/`) recibe:
 
-- `face_emotion_best.pth`: checkpoint de mejor pérdida de validación.
+- `face_emotion_best.pth`: mejor checkpoint de validación.
 - `face_emotion_final.pth`: pesos seleccionados y evaluados en test.
 - `face_emotion.onnx`: modelo exportado para inferencia, entrada `[N,1,48,48]`, salida de siete logits.
 - `training_report.json`: historial, accuracy, macro-F1, métricas por clase y matriz de confusión.
@@ -144,3 +144,7 @@ Consulta [docs/LLM_EVALUATION_HISTORY.md](docs/LLM_EVALUATION_HISTORY.md) para p
 ## Inteligencia evaluativa LLM
 
 Consulta [docs/LLM_EVALUATION_INTELLIGENCE.md](docs/LLM_EVALUATION_INTELLIGENCE.md) para detección de regresiones, umbrales históricos, intervalos de confianza bootstrap y alertas para revisión humana.
+
+## Análisis por segmentos LLM
+
+Consulta [docs/LLM_EVALUATION_SLICES.md](docs/LLM_EVALUATION_SLICES.md) para análisis estratificado, diferencias entre grupos, intervalos bootstrap ajustados y señales para revisión humana.
