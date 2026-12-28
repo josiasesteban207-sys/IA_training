@@ -91,3 +91,35 @@ def test_causal_lm_collator_rejects_missing_mask():
     pytest.importorskip("torch")
     with pytest.raises(ValueError, match="assistant_mask"):
         make_causal_lm_collator(FakeTokenizer())([{"input_ids": [1, 2]}])
+
+
+
+def test_sft_report_summarizes_mask_coverage_without_text():
+    from core.llm.sft_report import summarize_sft_examples
+
+    summary = summarize_sft_examples([
+        {
+            "input_ids": [1, 2, 3, 4],
+            "assistant_mask": [0, 0, 1, 1],
+            "was_truncated": True,
+        },
+        {
+            "input_ids": [5, 6],
+            "assistant_mask": [0, 1],
+            "was_truncated": False,
+        },
+    ])
+    assert summary["sample_count"] == 2
+    assert summary["total_tokens"] == 6
+    assert summary["assistant_tokens"] == 3
+    assert summary["non_assistant_tokens"] == 3
+    assert summary["assistant_token_fraction"] == 0.5
+    assert summary["truncated_examples"] == 1
+    assert summary["text_content_retained"] is False
+
+
+def test_sft_report_rejects_misaligned_masks():
+    from core.llm.sft_report import summarize_sft_examples
+
+    with pytest.raises(ValueError, match="desalineada"):
+        summarize_sft_examples([{"input_ids": [1, 2], "assistant_mask": [1]}])
