@@ -79,6 +79,7 @@ def build_sft_examples(
                 raise ValueError("input_ids y assistant_masks deben tener la misma longitud no vacía.")
             if any(mask not in (0, 1) for mask in assistant_mask):
                 raise ValueError("assistant_masks solo puede contener valores 0 o 1.")
+            was_truncated = len(ids) > max_length
             ids = ids[:max_length]
             assistant_mask = assistant_mask[:max_length]
             if len(ids) < 2:
@@ -91,6 +92,7 @@ def build_sft_examples(
                 "input_ids": ids,
                 "attention_mask": [1] * len(ids),
                 "assistant_mask": assistant_mask,
+                "was_truncated": was_truncated,
             })
             if max_records is not None and len(examples) >= max_records:
                 break
