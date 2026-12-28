@@ -250,4 +250,6 @@ Los contratos permiten conectar posteriormente un juez semántico, pero no lo im
 
 55. **Gobernanza y trazabilidad:** `build_governance_record` crea un registro de revisión humana con identificadores, huella del dataset, decisión controlada, código de justificación y hash SHA-256 encadenable al registro anterior. El registro es una estructura preparada para almacenamiento append-only, no un almacén persistente por sí mismo. Incluso `approved_for_review` no promociona ni despliega modelos.
 
+La huella `dataset_fingerprint` debe ser un SHA-256 hexadecimal de 64 caracteres, en minúsculas, con el prefijo opcional `sha256:`. `verify_governance_record` recalcula el hash canónico del contenido y detecta cambios en los campos cubiertos por el registro. Esta comprobación verifica integridad del registro recibido, pero no demuestra que exista el registro anterior ni que el almacenamiento sea realmente append-only; esas garantías corresponden al repositorio persistente.
+
 Las cuatro etapas no ejecutan jueces remotos, no verifican automáticamente la justicia de un sistema, no generan pruebas de ataque y no sustituyen políticas organizacionales. Los identificadores y huellas deben ser opacos y no contener datos personales. La promoción y el despliegue continúan fuera de estas funciones y requieren controles humanos independientes.
