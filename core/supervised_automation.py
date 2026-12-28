@@ -76,12 +76,19 @@ class AutomationPolicy:
 
     def __post_init__(self) -> None:
         _id(self.policy_id, "policy_id")
-        if not self.allowed_actions:
+        if not isinstance(self.allowed_actions, (set, frozenset, list, tuple)):
+            raise TypeError("allowed_actions debe ser una colección de acciones.")
+        actions = frozenset(self.allowed_actions)
+        object.__setattr__(self, "allowed_actions", actions)
+        if not actions:
             raise ValueError("La política debe permitir al menos una acción.")
-        if any(not isinstance(item, str) or not _ACTION.fullmatch(item) for item in self.allowed_actions):
+        if any(not isinstance(item, str) or not _ACTION.fullmatch(item) for item in actions):
             raise ValueError("allowed_actions contiene una acción inválida.")
         if self.maximum_risk not in _RISK_ORDER:
             raise ValueError("maximum_risk no reconocido.")
+        for flag in ("require_human_approval", "allow_rollback", "enabled"):
+            if not isinstance(getattr(self, flag), bool):
+                raise TypeError(f"{flag} debe ser booleano.")
         if isinstance(self.maximum_runtime_seconds, bool) or not isinstance(self.maximum_runtime_seconds, int) or self.maximum_runtime_seconds < 1:
             raise ValueError("maximum_runtime_seconds debe ser un entero positivo.")
         if isinstance(self.maximum_executions, bool) or not isinstance(self.maximum_executions, int) or self.maximum_executions < 1:
@@ -299,6 +306,18 @@ class ActionResult:
     duration_seconds: float = 0.0
     reversible: bool = False
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.success, bool) or not isinstance(self.reversible, bool):
+            raise TypeError("success y reversible deben ser booleanos.")
+        if self.output_reference is not None and (
+            not isinstance(self.output_reference, str) or len(self.output_reference) > 256
+        ):
+            raise ValueError("output_reference debe ser texto de hasta 256 caracteres.")
+        if isinstance(self.duration_seconds, bool) or not isinstance(self.duration_seconds, (int, float)):
+            raise TypeError("duration_seconds debe ser numérico.")
+        if not math.isfinite(self.duration_seconds) or self.duration_seconds < 0:
+            raise ValueError("duration_seconds debe ser finito y no negativo.")
+
 
 class ActionAdapter(Protocol):
     """Explicitly injected implementation; this package supplies no shell runner."""
@@ -313,6 +332,7 @@ class ActionAdapter(Protocol):
 class ExecutionLedger:
     """Process-local idempotency ledger. Durable deployments need transactional storage."""
     completed_keys: set[str] = field(default_factory=set)
+    rollback_keys: set[str] = field(default_factory=set)
     execution_counts: dict[str, int] = field(default_factory=dict)
     records: list[dict[str, object]] = field(default_factory=list)
 
@@ -388,27 +408,36 @@ def rollback_execution(
     policy: AutomationPolicy,
     adapter: ActionAdapter,
     execution_record: Mapping[str, object],
+    ledger: ExecutionLedger,
     *,
     idempotency_key: str,
 ) -> bool:
-    """Request rollback only for a successful, explicitly reversible execution."""
+    """Request one rollback for a successful, explicitly reversible execution."""
     if not _valid_plan(plan):
         raise ValueError("El plan no supera la verificación de integridad.")
-    if not policy.enabled or not policy.allow_rollback:
-        raise PermissionError("La política no permite rollback.")
-    if not isinstance(execution_record, Mapping):
-        raise TypeError("execution_record debe ser un mapping.")
+    if not policy.enabled or not policy.allow_rollback or plan.policy_id != policy.policy_id:
+        raise PermissionError("La política no permite rollback o no corresponde al plan.")
+    if not isinstance(execution_record, Mapping) or not isinstance(ledger, ExecutionLedger):
+        raise TypeError("execution_record y ledger deben usar sus tipos de contrato.")
     if (
         execution_record.get("plan_id") != plan.plan_id
         or execution_record.get("plan_hash") != plan.plan_hash
+        or execution_record.get("policy_id") != policy.policy_id
+        or execution_record.get("action") != plan.action
+        or execution_record.get("idempotency_key") != plan.idempotency_key
         or execution_record.get("success") is not True
         or execution_record.get("rollback_available") is not True
     ):
         raise PermissionError("El registro no acredita una ejecución reversible.")
     _id(idempotency_key, "idempotency_key")
+    if idempotency_key == plan.idempotency_key or idempotency_key in ledger.rollback_keys:
+        raise ValueError("La clave de rollback ya fue utilizada.")
     rollback = getattr(adapter, "rollback", None)
     if not callable(rollback):
         raise TypeError("adapter debe implementar rollback.")
-    return bool(rollback(
+    completed = bool(rollback(
         plan.action, dict(plan.parameters), idempotency_key=idempotency_key
     ))
+    if completed:
+        ledger.rollback_keys.add(idempotency_key)
+    return completed
