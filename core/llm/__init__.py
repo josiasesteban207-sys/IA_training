@@ -28,6 +28,10 @@ from core.llm.evaluation_calibration import (
     analyze_score_calibration, build_calibration_report, build_reliability_curve,
     detect_confidence_miscalibration,
 )
+from core.llm.evaluation_drift import (
+    analyze_temporal_score_drift, build_evaluation_drift_report,
+    build_score_distribution_profile, compare_score_distributions,
+)
 from core.llm.semantic_evaluation import (
     EvaluationCase, EvaluationResult, Evaluator, EvidenceAuditEntry,
     build_evidence_audit, compare_evaluation_reports, run_evaluation,
@@ -65,4 +69,6 @@ __all__ = [
     "analyze_evaluation_slices", "analyze_evaluation_robustness",
     "analyze_score_calibration", "build_reliability_curve",
     "detect_confidence_miscalibration", "build_calibration_report",
+    "build_score_distribution_profile", "compare_score_distributions",
+    "analyze_temporal_score_drift", "build_evaluation_drift_report",
 ]
