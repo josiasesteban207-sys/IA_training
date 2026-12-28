@@ -54,9 +54,9 @@ def build_llm_resource_plan(
     This is a preflight estimate, not a guarantee. It never loads model weights,
     starts training, changes limits, or modifies files.
     """
-    if not 0 <= memory_reserve_fraction < 0.8:
-        raise ValueError("memory_reserve_fraction debe estar entre 0 y 0.8.")
-    if storage_reserve_bytes < 0:
+    if isinstance(memory_reserve_fraction, bool) or not isinstance(memory_reserve_fraction, (int, float)) or not math.isfinite(float(memory_reserve_fraction)) or not 0 <= memory_reserve_fraction < 0.8:
+        raise ValueError("memory_reserve_fraction debe ser finito y estar entre 0 y 0.8.")
+    if isinstance(storage_reserve_bytes, bool) or not isinstance(storage_reserve_bytes, int) or storage_reserve_bytes < 0:
         raise ValueError("storage_reserve_bytes no puede ser negativo.")
     model = inspect_local_model(model_dir)
     if device == "auto":
@@ -90,7 +90,7 @@ def build_llm_resource_plan(
     num_parameters = _positive_int(num_parameters, "num_parameters")
     hidden_size = model.get("hidden_size")
     num_layers = model.get("num_hidden_layers")
-    if not isinstance(hidden_size, int) or hidden_size <= 0 or not isinstance(num_layers, int) or num_layers <= 0:
+    if isinstance(hidden_size, bool) or not isinstance(hidden_size, int) or hidden_size <= 0 or isinstance(num_layers, bool) or not isinstance(num_layers, int) or num_layers <= 0:
         return {
             "status": "review_required",
             "reason": "El config del modelo no declara hidden_size y num_hidden_layers válidos.",
