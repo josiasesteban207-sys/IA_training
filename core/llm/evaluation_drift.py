@@ -190,11 +190,11 @@ def compare_score_distributions(
         }
 
     adequate = len(reference) >= minimum and len(current) >= minimum
-    # Preserve an observed signal while exposing sample adequacy separately.
-    # The signal requests human review; it is not a statistically conclusive finding.
+    # Keep evidence sufficiency separate from the observed monitoring signal.
+    # A small sample can trigger review, but cannot upgrade evidence quality.
     status = (
-        "distribution_shift" if shifted
-        else "insufficient_evidence" if not adequate
+        "insufficient_evidence" if not adequate
+        else "distribution_shift" if shifted
         else "within_thresholds"
     )
     return {
@@ -207,6 +207,8 @@ def compare_score_distributions(
         "js_threshold": js_limit,
         "dimensions": dimensions,
         "shifted_dimensions": shifted,
+        "shift_detected": bool(shifted),
+        "signal_status": "distribution_shift" if shifted else "within_thresholds",
         "sample_adequate": adequate,
         "status": status,
         "method": "equal_width_histograms_psi_and_base2_jensen_shannon",
@@ -260,6 +262,8 @@ def analyze_temporal_score_drift(
             "window_id": window_id,
             "reference_window_id": baseline_id,
             "status": comparison["status"],
+            "shift_detected": comparison["shift_detected"],
+            "sample_adequate": comparison["sample_adequate"],
             "shifted_dimensions": comparison["shifted_dimensions"],
             "dimensions": comparison["dimensions"],
             "reference_sample_count": comparison["reference_sample_count"],
@@ -268,17 +272,17 @@ def analyze_temporal_score_drift(
 
     streak = 0
     for item in reversed(comparisons):
-        if item["status"] == "distribution_shift":
+        if item["shift_detected"]:
             streak += 1
         else:
             break
     persistent = streak >= persistence_windows
-    any_shift = any(item["status"] == "distribution_shift" for item in comparisons)
-    insufficient = any(item["status"] == "insufficient_evidence" for item in comparisons)
+    any_shift = any(item["shift_detected"] for item in comparisons)
+    insufficient = any(not item["sample_adequate"] for item in comparisons)
     status = (
-        "persistent_distribution_shift" if persistent
+        "insufficient_evidence" if insufficient
+        else "persistent_distribution_shift" if persistent
         else "distribution_shift_detected" if any_shift
-        else "insufficient_evidence" if insufficient
         else "within_thresholds"
     )
     return {
@@ -290,6 +294,7 @@ def analyze_temporal_score_drift(
         "latest_shift_streak": streak,
         "persistence_windows": persistence_windows,
         "persistent_shift": persistent,
+        "shift_detected": any_shift,
         "status": status,
         "window_order_source": "caller_supplied_sequence",
         "raw_content_retained": False,
@@ -323,12 +328,10 @@ def build_evaluation_drift_report(
             psi_threshold=psi_threshold, js_threshold=js_threshold,
             smoothing=smoothing, persistence_windows=persistence_windows,
         )
-    signals = comparison["status"] == "distribution_shift"
+    signals = comparison["shift_detected"]
     if temporal is not None:
-        signals = signals or temporal["status"] in {
-            "distribution_shift_detected", "persistent_distribution_shift"
-        }
-    insufficient = comparison["status"] == "insufficient_evidence" or (
+        signals = signals or temporal["shift_detected"]
+    insufficient = not comparison["sample_adequate"] or (
         temporal is not None and temporal["status"] == "insufficient_evidence"
     )
     overall = (
