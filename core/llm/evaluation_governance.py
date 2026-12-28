@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 import hashlib
+import hmac
 import json
 import math
 import re
@@ -230,4 +231,4 @@ def verify_governance_record(record: Mapping[str, object]) -> bool:
         expected_hash = _canonical_record_hash(payload)
     except (TypeError, ValueError):
         return False
-    return hashlib.compare_digest(supplied_hash, expected_hash)
+    return hmac.compare_digest(supplied_hash, expected_hash)
