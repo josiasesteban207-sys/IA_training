@@ -71,7 +71,10 @@ def build_llm_resource_plan(
     destination = Path(str(config.get("artifact_dir", model_dir))).expanduser()
     if storage_free_bytes is None:
         try:
-            storage_free_bytes = int(shutil.disk_usage(destination.parent if destination.parent.exists() else Path(model_dir)).free)
+            storage_target = destination.parent
+            while not storage_target.exists() and storage_target != storage_target.parent:
+                storage_target = storage_target.parent
+            storage_free_bytes = int(shutil.disk_usage(storage_target).free)
         except OSError:
             storage_free_bytes = None
 
