@@ -23,6 +23,7 @@ from core.llm.evaluation_intelligence import (
     analyze_evaluation_regressions, derive_evaluation_thresholds,
 )
 from core.llm.evaluation_slices import analyze_evaluation_slices
+from core.llm.evaluation_robustness import analyze_evaluation_robustness
 from core.llm.semantic_evaluation import (
     EvaluationCase, EvaluationResult, Evaluator, EvidenceAuditEntry,
     build_evidence_audit, compare_evaluation_reports, run_evaluation,
@@ -57,5 +58,5 @@ __all__ = [
     "build_evaluation_quality_snapshot",
     "build_evaluation_reproducibility_fingerprint", "summarize_evaluation_trends",
     "analyze_evaluation_regressions", "derive_evaluation_thresholds",
-    "analyze_evaluation_slices",
+    "analyze_evaluation_slices", "analyze_evaluation_robustness",
 ]
