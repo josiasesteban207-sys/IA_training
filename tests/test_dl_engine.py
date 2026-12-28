@@ -5,6 +5,7 @@ PIL = pytest.importorskip("PIL")
 from PIL import Image
 
 from core.engines import TrainingEngineRegistry, TrainingRequest
+from core.runtime.execution import ExecutionTarget
 from core.engines.dl import PyTorchDLEngine
 
 
@@ -22,7 +23,7 @@ def _dataset(root):
     return root
 
 
-def _request(dataset, artifacts, **config):
+def _request(dataset, artifacts, *, target=None, **config):
     settings = {
         "dataset_dir": str(dataset),
         "artifact_dir": str(artifacts),
@@ -34,7 +35,8 @@ def _request(dataset, artifacts, **config):
     }
     settings.update(config)
     return TrainingRequest(
-        "dl-smoke-001", "dl", config=settings, approved=True
+        "dl-smoke-001", "dl", config=settings,
+        target=target or ExecutionTarget(device="cpu"), approved=True
     )
 
 
@@ -75,3 +77,23 @@ def test_dl_engine_rejects_existing_checkpoint_before_training(tmp_path):
 
     with pytest.raises(FileExistsError, match="ya existe"):
         engine.validate(_request(dataset, artifacts))
+
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA no está disponible")
+def test_dl_engine_trains_with_cuda_when_requested(tmp_path):
+    dataset = _dataset(tmp_path / "images")
+    registry = TrainingEngineRegistry()
+    registry.register(PyTorchDLEngine())
+
+    result = registry.run(
+        _request(
+            dataset,
+            tmp_path / "cuda-models",
+            target=ExecutionTarget(device="cuda"),
+        )
+    )
+
+    assert result.metadata["device"].startswith("cuda")
+    assert result.metadata["precision"] == "float32"
+    assert result.metadata["cuda_peak_allocated_bytes"] > 0
