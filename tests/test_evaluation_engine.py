@@ -1,0 +1,64 @@
+import pytest
+
+from core.evaluation_engine import EvaluationEngine
+from core.evaluation_policy import EvaluationPolicy, EvaluationPolicyEngine
+
+
+def test_classification_reports_macro_and_weighted_f1():
+    result = EvaluationEngine().evaluar_clasificacion(
+        y_real=[0, 0, 0, 0, 1, 1],
+        y_pred=[0, 0, 0, 0, 0, 1],
+        labels=[0, 1],
+        target_names=["majority", "minority"],
+        objetivo_f1=0.99,
+    )
+
+    assert result.metricas["accuracy"] == pytest.approx(5 / 6)
+    assert result.metricas["f1"] == result.metricas["f1_weighted"]
+    assert result.metricas["f1_macro"] < result.metricas["f1_weighted"]
+    assert "minority" in result.reporte_por_clase
+    assert result.matriz_confusion.shape == (2, 2)
+    assert result.aprobado is False
+
+
+def test_classification_rejects_empty_or_mismatched_inputs():
+    engine = EvaluationEngine()
+    with pytest.raises(ValueError):
+        engine.evaluar_clasificacion([], [])
+    with pytest.raises(ValueError):
+        engine.evaluar_clasificacion([0, 1], [0])
+
+
+def test_policy_accepts_macro_f1_as_higher_is_better():
+    result = EvaluationEngine().evaluar_clasificacion(
+        [0, 0, 1, 1], [0, 0, 1, 1], labels=[0, 1]
+    )
+    policy = EvaluationPolicy(
+        nombre="emotion-v2",
+        metricas_minimas={"f1_macro": 0.90, "balanced_accuracy": 0.90},
+        metricas_criticas=["f1_macro"],
+    )
+
+    decision = EvaluationPolicyEngine().evaluar(result, policy)
+    assert decision.estado == "aprobado"
+
+
+def test_policy_rejects_candidate_below_critical_macro_f1():
+    result = EvaluationEngine().evaluar_clasificacion(
+        [0, 0, 0, 1, 1], [0, 0, 0, 0, 1], labels=[0, 1]
+    )
+    policy = EvaluationPolicy(
+        nombre="emotion-v2",
+        metricas_minimas={"f1_macro": 0.80},
+        metricas_criticas=["f1_macro"],
+    )
+
+    decision = EvaluationPolicyEngine().evaluar(result, policy)
+    assert decision.estado == "rechazado"
+
+
+def test_policy_fails_fast_on_unknown_metric():
+    result = EvaluationEngine().evaluar_clasificacion([0, 1], [0, 1])
+    policy = EvaluationPolicy(nombre="bad-config", metricas_minimas={"mystery": 0.5})
+    with pytest.raises(ValueError):
+        EvaluationPolicyEngine().evaluar(result, policy)
