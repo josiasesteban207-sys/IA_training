@@ -112,3 +112,10 @@ def test_checkpoint_selection_supports_legacy_validation_loss_mode():
 
 def test_checkpoint_selection_rejects_non_finite_values():
     assert not is_better_checkpoint(float("nan"), 0.5, 0.2, 0.3)
+
+
+def test_checkpoint_selection_accepts_first_finite_candidate():
+    assert is_better_checkpoint(
+        0.0, float("-inf"), 0.8, float("inf"),
+        primary_mode="max", secondary_mode="min",
+    )
