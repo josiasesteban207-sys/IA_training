@@ -10,7 +10,11 @@ import math
 import os
 import random
 import re
+import shutil
+import time
 from pathlib import Path
+
+from core.planning.training_estimator import TrainingRequest as ForecastRequest, estimate_training
 
 from core.engines.contracts import TrainingRequest, TrainingResult
 from core.runtime.device import detect_device
@@ -88,6 +92,65 @@ def _split_samples(samples, class_names, validation_split: float, seed: int):
     return train, validation
 
 
+
+def _parameter_count(num_classes: int) -> int:
+    """Parameter count for baseline_cnn_v1, used only for checkpoint sizing."""
+    return (
+        (3 * 16 * 3 * 3 + 16)
+        + (16 * 32 * 3 * 3 + 32)
+        + (32 * 64 * 3 * 3 + 64)
+        + (64 * num_classes + num_classes)
+    )
+
+
+def _resource_preflight(dataset_path: Path, artifact_path: Path, samples, config):
+    """Build a conservative storage forecast without guessing RAM or VRAM."""
+    dataset_bytes = sum(path.stat().st_size for path, _ in samples)
+    epochs = int(config.get("epochs", 5))
+    batch_size = int(config.get("batch_size", 16))
+    parameter_bytes = _parameter_count(len({label for _, label in samples})) * 4
+    checkpoint_bytes = parameter_bytes + 1024 * 1024
+    forecast = estimate_training(
+        ForecastRequest(
+            samples=len(samples),
+            epochs=epochs,
+            batch_size=batch_size,
+            dataset_bytes=dataset_bytes,
+            checkpoint_bytes=checkpoint_bytes,
+            checkpoint_count=1,
+            safety_factor=1.25,
+        )
+    )
+    storage_parent = artifact_path.parent
+    while not storage_parent.exists() and storage_parent != storage_parent.parent:
+        storage_parent = storage_parent.parent
+    if not storage_parent.exists() or not storage_parent.is_dir():
+        raise FileNotFoundError(f"No existe una ruta de almacenamiento válida: {artifact_path.parent}")
+    disk = shutil.disk_usage(storage_parent)
+    required_bytes = int(checkpoint_bytes * 1.25)
+    if required_bytes > disk.free:
+        raise OSError(
+            f"Espacio insuficiente para el checkpoint: se estiman {required_bytes} bytes "
+            f"y solo hay {disk.free} bytes disponibles."
+        )
+    return {
+        "steps_per_epoch": forecast.steps_per_epoch,
+        "total_steps": forecast.total_steps,
+        "dataset_bytes": dataset_bytes,
+        "estimated_checkpoint_bytes": checkpoint_bytes,
+        "required_free_bytes_with_margin": required_bytes,
+        "available_free_bytes_at_preflight": disk.free,
+        "estimated_duration_seconds": None,
+        "duration_calibrated": False,
+        "predicted_peak_ram_bytes": None,
+        "predicted_peak_vram_bytes": None,
+        "assumptions": list(forecast.assumptions) + [
+            "El tamaño del checkpoint es una aproximación basada en parámetros float32 más 1 MiB de metadatos.",
+            "RAM y VRAM no se predicen hasta disponer de un piloto representativo.",
+            "El espacio libre es una captura puntual y puede cambiar antes de guardar.",
+        ],
+    }
+
 def _build_model(num_classes: int):
     import torch.nn as nn
 
@@ -129,7 +192,7 @@ class PyTorchDLEngine:
             raise ValueError("experiment_id contiene caracteres no permitidos.")
 
         dataset_path = Path(dataset_dir).expanduser()
-        _collect_samples(dataset_path)
+        samples, _ = _collect_samples(dataset_path)
         artifact_path = Path(artifact_dir).expanduser() / f"{request.experiment_id}.pt"
         if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
             raise FileExistsError(
@@ -163,6 +226,7 @@ class PyTorchDLEngine:
 
         device = detect_device(request.target.device)
         resolve_precision(device, config.get("precision", "auto"))
+        _resource_preflight(dataset_path, artifact_path, samples, config)
 
     def train(self, request: TrainingRequest) -> TrainingResult:
         import torch
@@ -170,6 +234,7 @@ class PyTorchDLEngine:
         from torch import nn
         from torch.utils.data import DataLoader
 
+        started_at = time.perf_counter()
         config = request.config
         dataset_dir = Path(str(config["dataset_dir"])).expanduser()
         artifact_dir = Path(str(config["artifact_dir"])).expanduser()
@@ -178,6 +243,7 @@ class PyTorchDLEngine:
             raise FileExistsError(f"El artefacto ya existe: {artifact_path}.")
 
         samples, class_names = _collect_samples(dataset_dir)
+        preflight = _resource_preflight(dataset_dir, artifact_path, samples, config)
         seed = int(config.get("seed", 42))
         random.seed(seed)
         torch.manual_seed(seed)
@@ -316,5 +382,8 @@ class PyTorchDLEngine:
                 "class_names": class_names,
                 "cuda_memory": memory,
                 "cuda_peak_allocated_bytes": peak_memory,
+                "resource_preflight": preflight,
+                "training_duration_seconds": round(time.perf_counter() - started_at, 6),
+                "measured_cuda_peak_allocated_bytes": peak_memory,
             },
         )
