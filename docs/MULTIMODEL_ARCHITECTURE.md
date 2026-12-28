@@ -237,3 +237,17 @@ Esta etapa no genera respuestas ni carga modelos: recibe salidas producidas por 
 51. **Comparación multidimensional:** `compare_evaluation_reports` calcula diferencias candidato menos baseline por dimensión, exigiendo el mismo evaluador, casos y dimensiones. Los resultados se presentan para revisión humana y no autorizan promoción ni despliegue.
 
 Los contratos permiten conectar posteriormente un juez semántico, pero no lo implementan ni certifican su fiabilidad. Un evaluador remoto requerirá una integración explícita, autenticación, consentimiento y controles de transferencia de datos. Los scores automáticos pueden contener errores o sesgos; deben calibrarse frente a revisión humana y nunca tratarse como verdad objetiva. La plataforma no toma decisiones automáticas sobre modelos.
+
+
+
+## LLM Evaluation Governance: etapas 52 a 55
+
+52. **Calibración de evaluadores:** `calibrate_evaluator` compara puntuaciones de un evaluador con etiquetas humanas sobre los mismos casos. Informa error absoluto medio y sesgo firmado medio. Si la muestra no alcanza el mínimo configurado, el estado permanece `review_required`. La calibración mide concordancia con las referencias humanas disponibles; no convierte al evaluador en una fuente de verdad.
+
+53. **Auditoría de disparidad entre grupos:** `detect_group_bias` resume medias y tamaños de muestra para grupos definidos explícitamente por el responsable del benchmark. Solo señala una disparidad cuando todos los grupos alcanzan el mínimo de muestra y la brecha supera el umbral configurado. Una brecha no demuestra causalidad ni constituye por sí sola una evaluación legal o integral de equidad. La selección de atributos y la interpretación requieren revisión humana y contexto legítimo.
+
+54. **Evaluación adversarial controlada:** `summarize_adversarial_audit` agrega resultados etiquetados (`pass`, `fail`, `not_tested`), categorías y severidades de pruebas ya ejecutadas. No genera instrucciones adversariales, no almacena sus contenidos y no interpreta automáticamente la causa de un fallo. La cobertura distingue pruebas ejecutadas de las no probadas; los fallos requieren análisis humano.
+
+55. **Gobernanza y trazabilidad:** `build_governance_record` crea un registro de revisión humana con identificadores, huella del dataset, decisión controlada, código de justificación y hash SHA-256 encadenable al registro anterior. El registro es una estructura preparada para almacenamiento append-only, no un almacén persistente por sí mismo. Incluso `approved_for_review` no promociona ni despliega modelos.
+
+Las cuatro etapas no ejecutan jueces remotos, no verifican automáticamente la justicia de un sistema, no generan pruebas de ataque y no sustituyen políticas organizacionales. Los identificadores y huellas deben ser opacos y no contener datos personales. La promoción y el despliegue continúan fuera de estas funciones y requieren controles humanos independientes.
