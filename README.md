@@ -160,3 +160,8 @@ Consulta [docs/LLM_EVALUATION_CALIBRATION.md](docs/LLM_EVALUATION_CALIBRATION.md
 ## Monitorización de drift en evaluaciones LLM
 
 Consulta [docs/LLM_EVALUATION_DRIFT.md](docs/LLM_EVALUATION_DRIFT.md) para perfiles de distribución de puntuaciones, métricas PSI y Jensen-Shannon, detección temporal de cambios persistentes e informes de revisión humana.
+
+
+## Automatización supervisada
+
+Consulta [docs/SUPERVISED_AUTOMATION.md](docs/SUPERVISED_AUTOMATION.md) para políticas allowlist, planes dry-run, aprobación humana ligada al hash del plan, ejecución idempotente mediante adaptadores explícitos y rollback condicionado. El módulo no ejecuta comandos ni despliega modelos por su cuenta.
