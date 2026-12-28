@@ -107,6 +107,14 @@ def _parameter_count(num_classes: int) -> int:
 def _resource_preflight(artifact_path: Path, samples, config, signature: CalibrationSignature, calibration_store: CalibrationStore):
     """Build a conservative storage forecast without guessing RAM or VRAM."""
     dataset_bytes = sum(path.stat().st_size for path, _ in samples)
+    validation_split = float(config.get("validation_split", 0.2))
+    samples_per_class = {}
+    for _, label in samples:
+        samples_per_class[label] = samples_per_class.get(label, 0) + 1
+    training_samples = sum(
+        count - min(count - 1, max(1, math.ceil(count * validation_split)))
+        for count in samples_per_class.values()
+    )
     epochs = int(config.get("epochs", 5))
     batch_size = int(config.get("batch_size", 16))
     parameter_bytes = _parameter_count(len({label for _, label in samples})) * 4
@@ -114,7 +122,7 @@ def _resource_preflight(artifact_path: Path, samples, config, signature: Calibra
     measured_throughput, calibration_count = calibration_store.median_throughput(signature)
     forecast = estimate_training(
         ForecastRequest(
-            samples=len(samples),
+            samples=training_samples,
             epochs=epochs,
             batch_size=batch_size,
             dataset_bytes=dataset_bytes,
@@ -138,6 +146,8 @@ def _resource_preflight(artifact_path: Path, samples, config, signature: Calibra
             f"y solo hay {disk.free} bytes disponibles."
         )
     return {
+        "dataset_samples": len(samples),
+        "training_samples": training_samples,
         "steps_per_epoch": forecast.steps_per_epoch,
         "total_steps": forecast.total_steps,
         "dataset_bytes": dataset_bytes,
