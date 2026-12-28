@@ -145,3 +145,14 @@ def test_benchmark_report_is_atomic_and_refuses_overwrite(tmp_path):
 def test_benchmark_report_rejects_non_finite_values(tmp_path):
     with pytest.raises(ValueError):
         save_benchmark_report({"score": float("nan")}, tmp_path / "report.json")
+
+
+def test_bootstrap_rejects_excessive_computation_budget():
+    with pytest.raises(ValueError, match="presupuesto"):
+        bootstrap_paired_delta([0.1] * 1001, samples=10000)
+
+
+def test_public_tokenizer_is_unicode_aware_and_normalizes_punctuation():
+    from core.llm import tokenize_text
+
+    assert tokenize_text("¡Hola, mundo!") == ["hola", "mundo"]
