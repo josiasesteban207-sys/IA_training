@@ -141,3 +141,13 @@ La medición de recursos se separa del motor para que otros adaptadores puedan r
 4. **Experiment Analyzer:** incorpora recomendaciones y anomalías en el resultado normalizado del experimento. Esta primera versión no cambia batch size, precisión, límites, procesos ni configuración automáticamente.
 
 En el motor DL, el intervalo de muestreo se configura con `telemetry_interval_seconds` (por defecto 1 segundo). El historial de recursos se guarda por defecto en `artifact_dir/telemetry/resource_runs.jsonl`; se puede cambiar con `resource_telemetry_path`. La telemetría no contiene rutas ni imágenes del dataset. Las métricas CPU/RAM dependen de psutil; la memoria CUDA depende de que PyTorch exponga el backend CUDA. El pico de VRAM es la asignación máxima reportada por PyTorch para el proceso, no el uso total de la GPU por todos los procesos.
+
+
+## Experiment Intelligence: etapas 5 a 8
+
+5. **Comparador histórico:** `compare_experiments` resume mediana y mejor observación disponible de duración, velocidad y memoria. Filtra por familia para evitar clasificaciones engañosas entre tareas incompatibles.
+6. **Optimización supervisada:** `propose_training_config` genera una propuesta de configuración. Solo considera reducir batch size cuando recibe señales explícitas de presión de RAM/VRAM. No ejecuta entrenamientos ni aplica cambios.
+7. **Sesión en tiempo real:** `LiveResourceSession` expone muestras recientes e historial inmutable mientras el monitor está activo.
+8. **Centro de control:** `build_resource_dashboard` produce una vista de solo lectura con línea temporal y comparación agregada, lista para conectarse a una interfaz gráfica.
+
+Las propuestas del optimizador son recomendaciones, no autorizaciones de ejecución. Incluso si se indica aprobación al generar la propuesta, el entrenamiento requiere una nueva `TrainingRequest` aprobada por el usuario en el registro de motores. Ningún servicio de estas etapas borra artefactos, modifica datasets o promociona modelos.
