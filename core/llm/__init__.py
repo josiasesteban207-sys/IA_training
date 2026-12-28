@@ -20,7 +20,7 @@ from core.llm.semantic_evaluation import (
     build_evidence_audit, compare_evaluation_reports, run_evaluation,
     summarize_run_consistency,
 )
-from core.llm.compatibility import (
+from core.llm.evaluation_governance import (\n    AdversarialCaseResult, build_governance_record, calibrate_evaluator,\n    detect_group_bias, summarize_adversarial_audit,\n)\nfrom core.llm.compatibility import (
     build_model_fingerprint, inspect_lora_adapter, save_model_fingerprint, validate_adapter_base_compatibility,
     validate_model_tokenizer_compatibility,
 )
@@ -38,5 +38,5 @@ __all__ = [
     "save_benchmark_report", "tokenize_text",
     "EvaluationCase", "EvaluationResult", "Evaluator", "EvidenceAuditEntry",
     "build_evidence_audit", "compare_evaluation_reports", "run_evaluation",
-    "summarize_run_consistency",
+    "summarize_run_consistency",\n    "AdversarialCaseResult", "build_governance_record",\n    "calibrate_evaluator", "detect_group_bias", "summarize_adversarial_audit",
 ]
