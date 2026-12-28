@@ -212,8 +212,8 @@ def test_rejects_malformed_historical_dimension_configuration():
 
 
 def test_bootstrap_budget_accounts_for_all_dimensions():
-    baseline = _report([0.8] * 20)
-    candidate = _report([0.8] * 20)
+    baseline = _report([0.8] * 120)
+    candidate = _report([0.8] * 120)
 
     with pytest.raises(ValueError, match="operaciones de puntuación"):
         analyze_evaluation_regressions(
