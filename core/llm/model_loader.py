@@ -19,8 +19,8 @@ def load_local_causal_lm(model_dir: str | Path, *, device: str = "auto") -> tupl
     config = AutoConfig.from_pretrained(
         str(root), local_files_only=True, trust_remote_code=False
     )
-    if not getattr(config, "is_decoder", False) or getattr(config, "is_encoder_decoder", False):
-        raise ValueError("Se requiere una arquitectura causal decoder-only compatible.")
+    if getattr(config, "is_encoder_decoder", False):
+        raise ValueError("Se requiere una arquitectura causal decoder-only, no encoder-decoder.")
     if device == "auto":
         device = "cuda" if torch.cuda.is_available() else "cpu"
     if device not in {"cpu", "cuda"}:
