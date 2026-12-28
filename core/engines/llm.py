@@ -1,6 +1,7 @@
 """Supervised local LoRA fine-tuning engine for causal language models."""
 from __future__ import annotations
 
+import math
 import os
 import shutil
 import tempfile
@@ -39,7 +40,7 @@ class LocalLLMSFTEngine:
             if isinstance(value, bool) or not isinstance(value, int) or value < 1:
                 raise ValueError(f"{key} debe ser un entero positivo.")
         learning_rate = config.get("learning_rate", 2e-4)
-        if isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float)) or learning_rate <= 0:
+        if isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float)) or not math.isfinite(float(learning_rate)) or learning_rate <= 0:
             raise ValueError("learning_rate debe ser positivo.")
         model_dir = Path(str(config["model_dir"])).expanduser().resolve(strict=True)
         if not model_dir.is_dir():
@@ -57,7 +58,7 @@ class LocalLLMSFTEngine:
         if request.target.device in {"cpu", "cuda"} and config.get("device", "auto") in {"cpu", "cuda"} and request.target.device != config.get("device"):
             raise ValueError("config.device no puede contradecir el dispositivo explícito de TrainingRequest.target.")
         interval = config.get("telemetry_interval_seconds", 1.0)
-        if isinstance(interval, bool) or not isinstance(interval, (int, float)) or interval <= 0:
+        if isinstance(interval, bool) or not isinstance(interval, (int, float)) or not math.isfinite(float(interval)) or interval <= 0:
             raise ValueError("telemetry_interval_seconds debe ser positivo.")
 
     def plan(self, request: TrainingRequest) -> dict[str, Any]:
@@ -92,7 +93,7 @@ class LocalLLMSFTEngine:
         model_dir = Path(str(config["model_dir"])).expanduser().resolve()
         dataset_path = Path(str(config["dataset_path"])).expanduser().resolve()
         destination = Path(str(config["artifact_dir"])).expanduser().resolve()
-        requested_device = config.get("device", request.target.device)
+        requested_device = request.target.device if request.target.device != "auto" else config.get("device", "auto")
         device = requested_device
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
