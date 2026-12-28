@@ -25,6 +25,8 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset, Subset
 from torchvision import datasets, transforms
 
+from core.checkpoint_selection import is_better_checkpoint
+
 
 LABELS = (
     "angry", "disgust", "fear", "happy",
@@ -287,6 +289,10 @@ def main() -> None:
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
     parser.add_argument("--max-train", type=int, default=0)
     parser.add_argument("--max-eval", type=int, default=0)
+    parser.add_argument(
+        "--selection-metric", choices=("macro_f1", "val_loss"), default="macro_f1",
+        help="Métrica de validación para seleccionar el mejor checkpoint."
+    )
     args = parser.parse_args()
 
     if args.epochs < 1 or args.batch_size < 1:
@@ -425,6 +431,10 @@ def main() -> None:
     report_path = args.output / "training_report.json"
 
     best_val_loss = float("inf")
+    best_val_macro_f1 = float("-inf")
+    best_selection_value = (
+        float("-inf") if args.selection_metric == "macro_f1" else float("inf")
+    )
     best_epoch = 0
     stale_epochs = 0
     history: list[dict[str, float | int]] = []
@@ -437,6 +447,16 @@ def main() -> None:
         val_loss, val_acc = run_epoch(
             model, val_loader, criterion, device, use_amp=use_amp
         )
+        val_expected, val_predicted = collect_predictions(
+            model, val_loader, device, use_amp=use_amp
+        )
+        val_macro_f1 = float(f1_score(
+            val_expected,
+            val_predicted,
+            labels=list(range(len(LABELS))),
+            average="macro",
+            zero_division=0,
+        ))
 
         scheduler.step(val_loss)
 
@@ -446,6 +466,7 @@ def main() -> None:
             "train_accuracy": round(train_acc, 6),
             "val_loss": round(val_loss, 6),
             "val_accuracy": round(val_acc, 6),
+            "val_macro_f1": round(val_macro_f1, 6),
             "learning_rate": optimizer.param_groups[0]["lr"],
         }
         history.append(row)
@@ -453,12 +474,29 @@ def main() -> None:
         print(
             f"Época {epoch:02d}/{args.epochs} | "
             f"train loss={train_loss:.4f} acc={train_acc:.3f} | "
-            f"val loss={val_loss:.4f} acc={val_acc:.3f} | "
+            f"val loss={val_loss:.4f} acc={val_acc:.3f} "
+            f"macro_f1={val_macro_f1:.4f} | "
             f"lr={optimizer.param_groups[0]['lr']:.6f}"
         )
 
-        if val_loss < best_val_loss:
+        selection_value = (
+            val_macro_f1 if args.selection_metric == "macro_f1" else val_loss
+        )
+        selection_mode = "max" if args.selection_metric == "macro_f1" else "min"
+        tie_value = val_loss if selection_mode == "max" else val_macro_f1
+        best_tie_value = best_val_loss if selection_mode == "max" else best_val_macro_f1
+
+        if is_better_checkpoint(
+            selection_value,
+            best_selection_value,
+            tie_value,
+            best_tie_value,
+            primary_mode=selection_mode,
+            secondary_mode="min" if selection_mode == "max" else "max",
+        ):
+            best_selection_value = selection_value
             best_val_loss = val_loss
+            best_val_macro_f1 = val_macro_f1
             best_epoch = epoch
             stale_epochs = 0
 
@@ -469,12 +507,16 @@ def main() -> None:
                 "labels": list(LABELS),
                 "epoch": epoch,
                 "val_loss": best_val_loss,
+                "val_macro_f1": best_val_macro_f1,
+                "selection_metric": args.selection_metric,
+                "selection_value": best_selection_value,
                 "seed": args.seed,
                 "config": {
                     "epochs": args.epochs,
                     "batch_size": args.batch_size,
                     "lr": args.lr,
                     "patience": args.patience,
+                    "selection_metric": args.selection_metric,
                     "dataset": str(args.dataset),
                 },
                 "history": history,
@@ -591,6 +633,9 @@ def main() -> None:
         },
         "best_epoch": best_epoch,
         "best_validation_loss": float(best_val_loss),
+        "best_validation_macro_f1": float(best_val_macro_f1),
+        "checkpoint_selection_metric": args.selection_metric,
+        "checkpoint_selection_value": float(best_selection_value),
         "test_accuracy": float(test_accuracy),
         "test_macro_f1": float(macro_f1),
         "test_classification_report": report,
@@ -647,6 +692,7 @@ def main() -> None:
                 "num_workers": args.num_workers,
                 "learning_rate": args.lr,
                 "patience": args.patience,
+                "selection_metric": args.selection_metric,
                 "device": str(device),
                 "mixed_precision": use_amp,
                 "seed": args.seed,
