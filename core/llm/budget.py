@@ -11,8 +11,11 @@ def enforce_llm_resource_limits(
     limits: ResourceLimits,
     *,
     max_output_bytes: int | None = None,
+    device: str = "cpu",
 ) -> None:
     """Reject a plan that exceeds an explicitly configured resource limit."""
+    if device == "cuda" and limits.max_gpu_count < 1:
+        raise PermissionError("Preflight LLM bloqueado: el presupuesto no permite usar GPU.")
     estimated_memory = plan.get("estimated_peak_memory_bytes")
     if limits.max_memory_mb is not None:
         if estimated_memory is None:
