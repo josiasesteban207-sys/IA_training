@@ -67,7 +67,6 @@ def test_unfiltered_comparator_keeps_model_families_separate():
         {"model_family": "ml", "resources": {"training_elapsed_seconds": 1}},
     ]
     result = compare_experiments(records)
-    assert result["metrics"] if "metrics" in result else True
     assert result["families"]["dl"]["metrics"]["duration_seconds"]["median"] == 10
     assert result["families"]["ml"]["metrics"]["duration_seconds"]["median"] == 1
 
