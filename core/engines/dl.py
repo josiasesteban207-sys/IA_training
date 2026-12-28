@@ -113,6 +113,10 @@ class PyTorchDLEngine:
 
     def validate(self, request: TrainingRequest) -> None:
         config = request.config
+        if request.target.mode != "local":
+            raise NotImplementedError(
+                "PyTorchDLEngine solo admite ejecución local; el runner remoto aún no está implementado."
+            )
         if config.get("task", "image_classification") != "image_classification":
             raise ValueError("Esta versión DL admite image_classification.")
         dataset_dir = config.get("dataset_dir")
@@ -213,6 +217,8 @@ class PyTorchDLEngine:
         best_loss = float("inf")
         best_epoch = 0
         best_state = None
+        best_actual = []
+        best_predicted = []
 
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
@@ -251,14 +257,16 @@ class PyTorchDLEngine:
                     key: value.detach().cpu().clone()
                     for key, value in model.state_dict().items()
                 }
+                best_actual = list(actual)
+                best_predicted = list(predicted)
 
         if best_state is None:
             raise RuntimeError("El entrenamiento no produjo un checkpoint válido.")
 
         metrics = {
             "val_loss": float(best_loss),
-            "accuracy": float(accuracy_score(actual, predicted)),
-            "f1_macro": float(f1_score(actual, predicted, average="macro", zero_division=0)),
+            "accuracy": float(accuracy_score(best_actual, best_predicted)),
+            "f1_macro": float(f1_score(best_actual, best_predicted, average="macro", zero_division=0)),
         }
         artifact_dir.mkdir(parents=True, exist_ok=True)
         temporary_path = artifact_path.with_name(artifact_path.name + ".tmp")
