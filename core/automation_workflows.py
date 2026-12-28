@@ -245,7 +245,9 @@ def execute_workflow(
     if set(approvals) - set(by_id):
         raise ValueError("Se proporcionaron aprobaciones para pasos desconocidos.")
 
-    # Preflight all policies and approvals before the first adapter call.
+    # Preflight all policies, approvals and ledger limits before the first adapter call.
+    if not callable(getattr(adapter, "execute", None)):
+        raise TypeError("adapter debe implementar execute.")
     selected_policies: dict[str, AutomationPolicy] = {}
     for step in plan.steps:
         policy = policies.get(step.plan.policy_id)
@@ -256,6 +258,10 @@ def execute_workflow(
             raise PermissionError(f"El paso {step.step_id} tiene un riesgo inválido.")
         if risk_order.index(step.plan.risk) > risk_order.index(policy.maximum_risk):
             raise PermissionError(f"El riesgo del paso {step.step_id} supera la política vigente.")
+        if step.plan.idempotency_key in ledger.completed_keys:
+            raise PermissionError(f"La clave de idempotencia del paso {step.step_id} ya fue consumida.")
+        if ledger.execution_counts.get(step.plan.plan_id, 0) >= policy.maximum_executions:
+            raise PermissionError(f"El paso {step.step_id} alcanzó su máximo de ejecuciones.")
         selected_policies[step.step_id] = policy
         if policy.require_human_approval:
             approval = approvals.get(step.step_id)
