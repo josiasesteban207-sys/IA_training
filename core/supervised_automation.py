@@ -126,7 +126,7 @@ class ActionRequest:
         _id(self.requester_id, "requester_id")
         if not isinstance(self.action, str) or not _ACTION.fullmatch(self.action):
             raise ValueError("action debe ser un identificador de acción válido.")
-        if self.risk not in _RISK:
+        if self.risk not in _RISK_ORDER:
             raise ValueError("risk no reconocido.")
         _id(self.idempotency_key, "idempotency_key")
         object.__setattr__(self, "parameters", _safe_parameters(self.parameters))
@@ -214,7 +214,7 @@ def create_dry_run_plan(
         raise PermissionError("La política está deshabilitada.")
     if request.action not in policy.allowed_actions:
         raise PermissionError("La acción no está permitida por la política.")
-    if _RISK_ORDER.index(request.risk) > _RISK.index(policy.maximum_risk):
+    if _RISK_ORDER.index(request.risk) > _RISK_ORDER.index(policy.maximum_risk):
         raise PermissionError("El riesgo solicitado supera el máximo de la política.")
     created = _utc(now or datetime.now(timezone.utc), "now")
     payload = {
@@ -335,7 +335,7 @@ def execute_approved_plan(
         raise PermissionError("El plan fue alterado o no supera la verificación de integridad.")
     if not policy.enabled or plan.policy_id != policy.policy_id:
         raise PermissionError("La política no está activa o no corresponde al plan.")
-    if plan.action not in policy.allowed_actions or _RISK.index(plan.risk) > _RISK.index(policy.maximum_risk):
+    if plan.action not in policy.allowed_actions or _RISK_ORDER.index(plan.risk) > _RISK_ORDER.index(policy.maximum_risk):
         raise PermissionError("El plan ya no cumple la política.")
     if policy.require_human_approval:
         if not isinstance(approval, HumanApproval):
@@ -387,12 +387,24 @@ def rollback_execution(
     plan: ExecutionPlan,
     policy: AutomationPolicy,
     adapter: ActionAdapter,
+    execution_record: Mapping[str, object],
     *,
     idempotency_key: str,
 ) -> bool:
-    """Request an adapter rollback only when both policy and result allow it."""
+    """Request rollback only for a successful, explicitly reversible execution."""
+    if not _valid_plan(plan):
+        raise ValueError("El plan no supera la verificación de integridad.")
     if not policy.enabled or not policy.allow_rollback:
         raise PermissionError("La política no permite rollback.")
+    if not isinstance(execution_record, Mapping):
+        raise TypeError("execution_record debe ser un mapping.")
+    if (
+        execution_record.get("plan_id") != plan.plan_id
+        or execution_record.get("plan_hash") != plan.plan_hash
+        or execution_record.get("success") is not True
+        or execution_record.get("rollback_available") is not True
+    ):
+        raise PermissionError("El registro no acredita una ejecución reversible.")
     _id(idempotency_key, "idempotency_key")
     rollback = getattr(adapter, "rollback", None)
     if not callable(rollback):
