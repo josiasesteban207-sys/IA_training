@@ -4,10 +4,12 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
-import math
+import re
 from pathlib import Path
 from typing import Any, Mapping
 from uuid import uuid4
+
+_ID_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
 
 from core.llm.semantic_evaluation import _validate_name, _validate_report
 
@@ -25,6 +27,9 @@ def _normalize_report(report: Mapping[str, object]) -> dict[str, Any]:
     raw_results = report["results"]
     results = []
     for item in raw_results:
+        case_id = item["case_id"]
+        if not isinstance(case_id, str) or not _ID_PATTERN.fullmatch(case_id):
+            raise ValueError("case_id debe ser un identificador controlado.")
         findings = item.get("finding_codes", [])
         if not isinstance(findings, list):
             raise ValueError("finding_codes debe ser una lista de códigos.")
@@ -123,8 +128,8 @@ class EvaluationHistoryStore:
     ) -> dict[str, Any]:
         normalized = _normalize_report(report)
         identifier = run_id or str(uuid4())
-        if not isinstance(identifier, str) or not identifier.strip() or len(identifier) > 128:
-            raise ValueError("run_id debe ser texto no vacío de hasta 128 caracteres.")
+        if not isinstance(identifier, str) or not _ID_PATTERN.fullmatch(identifier):
+            raise ValueError("run_id debe ser un identificador controlado de hasta 128 caracteres.")
         records = self.records()
         if not self.verify():
             raise ValueError("El historial existente no supera la verificación de integridad.")
@@ -173,6 +178,7 @@ def summarize_evaluation_trends(records: list[Mapping[str, Any]]) -> dict[str, A
     if any(case_set != case_sets[0] for case_set in case_sets[1:]):
         raise ValueError("Las ejecuciones deben cubrir exactamente los mismos casos.")
     per_run: list[dict[str, float]] = []
+    expected_dimensions = None
     for record in records:
         rows = record.get("results")
         if not isinstance(rows, list) or not rows:
@@ -180,6 +186,10 @@ def summarize_evaluation_trends(records: list[Mapping[str, Any]]) -> dict[str, A
         dimension_sets = [set(row.get("scores", {})) for row in rows]
         if not dimension_sets[0] or any(item != dimension_sets[0] for item in dimension_sets[1:]):
             raise ValueError("Las dimensiones deben coincidir en cada ejecución.")
+        if expected_dimensions is None:
+            expected_dimensions = dimension_sets[0]
+        elif dimension_sets[0] != expected_dimensions:
+            raise ValueError("Las dimensiones deben coincidir entre ejecuciones.")
         per_run.append({
             dimension: sum(float(row["scores"][dimension]) for row in rows) / len(rows)
             for dimension in sorted(dimension_sets[0])
