@@ -46,8 +46,8 @@ approval = record_human_approval(
 ## Límites de seguridad y operación
 
 - El módulo no ejecuta shell, Python arbitrario, comandos de sistema ni llamadas de red.
-- No existe aprobación automática ni autoaprobación del solicitante.
-- La aprobación queda ligada al hash del plan y vence en un máximo de siete días.
+- No existe aprobación automática ni autoaprobación del solicitante. La identidad del revisor recibida por esta librería es un dato declarado por el llamador: la aplicación debe autenticar al usuario y autorizar su rol antes de invocar la función.
+- La aprobación queda ligada al hash del plan y vence en un máximo de siete días. El hash SHA-256 detecta alteraciones accidentales, pero no es una firma ni prueba quién aprobó; producción debe emitir y verificar aprobaciones con una identidad autenticada y una firma/HMAC protegida por el servidor.
 - La política se vuelve a comprobar inmediatamente antes de ejecutar.
 - Las claves de idempotencia de ejecución y rollback se controlan dentro del ledger del proceso; un rollback exitoso no puede repetirse con la misma clave.
 - El ledger incluido es en memoria. Producción requiere almacenamiento transaccional y control de concurrencia compartido.
@@ -55,4 +55,4 @@ approval = record_human_approval(
 - El rollback exige un registro exitoso, reversible y correspondiente al plan y política; es una solicitud al adaptador, no una garantía de reversión.
 - Las acciones no están conectadas a promoción ni despliegue automático. Toda operación sensible debe mantener aprobación humana externa.
 
-Los registros contienen identificadores, códigos y referencias de salida, no prompts ni contenido de datasets.
+Los registros contienen identificadores, códigos y referencias de salida, no prompts ni contenido de datasets. Este módulo es una capa de dominio de referencia, no un sistema de autorización listo para producción.
