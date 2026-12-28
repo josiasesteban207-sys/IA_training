@@ -14,6 +14,7 @@ from typing import Mapping
 
 from core.supervised_automation import (
     ActionAdapter,
+    ActionRequest,
     AutomationPolicy,
     ExecutionLedger,
     ExecutionPlan,
@@ -55,7 +56,6 @@ class WorkflowStep:
     def __post_init__(self) -> None:
         _workflow_id(self.step_id, "step_id")
         _workflow_id(self.policy_id, "policy_id")
-        from core.supervised_automation import ActionRequest
         if not isinstance(self.request, ActionRequest):
             raise TypeError("request debe ser ActionRequest.")
         if not isinstance(self.depends_on, tuple):
