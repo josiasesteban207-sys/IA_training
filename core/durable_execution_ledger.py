@@ -64,7 +64,7 @@ class DurableExecutionLedger:
     """Single-writer JSONL journal with integrity verification and safe replay.
 
     The file is append-only. Each line includes the previous event hash, making
-    deletion, reordering, and modification detectable during replay. This class
+    modification, reordering, and deletion of an interior event detectable during replay. A complete suffix deletion cannot be detected without an external checkpoint. This class
     serializes threads in one process and fsyncs each append. It does not claim
     cross-process writer coordination or protection against a malicious actor
     who can rewrite the entire file and recompute every hash.
