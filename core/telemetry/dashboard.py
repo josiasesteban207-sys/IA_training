@@ -12,7 +12,8 @@ def build_resource_dashboard(store: ExperimentTelemetryStore, model_family: str 
     records = store.read_all()
     selected = [
         record for record in records
-        if model_family is None or record.get("model_family") == model_family
+        if (model_family is None or record.get("model_family") == model_family)
+        and isinstance(record.get("resources"), dict)
     ]
     timeline = []
     for record in selected:
