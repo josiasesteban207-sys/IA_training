@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Any, Mapping
 from uuid import uuid4
 
-_ID_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
-
 from core.llm.semantic_evaluation import _validate_name, _validate_report
+
+_ID_PATTERN = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
 
 
 def _canonical_hash(payload: Mapping[str, Any]) -> str:
@@ -23,6 +23,8 @@ def _canonical_hash(payload: Mapping[str, Any]) -> str:
 
 
 def _normalize_report(report: Mapping[str, object]) -> dict[str, Any]:
+    if report.get("schema") != "llm_evaluation_report_v1":
+        raise ValueError("schema de informe no reconocido.")
     evaluator_id, normalized = _validate_report(report)
     raw_results = report["results"]
     results = []
@@ -113,7 +115,11 @@ class EvaluationHistoryStore:
                 return False
             if not isinstance(supplied_hash, str) or len(supplied_hash) != 64:
                 return False
-            if _canonical_hash(payload) != supplied_hash:
+            try:
+                calculated_hash = _canonical_hash(payload)
+            except (TypeError, ValueError):
+                return False
+            if calculated_hash != supplied_hash:
                 return False
             previous = supplied_hash
         if expected_head_hash is not None and previous != expected_head_hash:
