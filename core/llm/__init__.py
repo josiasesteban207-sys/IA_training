@@ -9,7 +9,7 @@ from core.llm.adapters import attach_lora_adapter
 from core.llm.resource_planner import build_llm_resource_plan
 from core.llm.budget import enforce_llm_resource_limits
 from core.llm.compatibility import (
-    inspect_lora_adapter, validate_adapter_base_compatibility,
+    build_model_fingerprint, inspect_lora_adapter, save_model_fingerprint, validate_adapter_base_compatibility,
     validate_model_tokenizer_compatibility,
 )
 
@@ -18,6 +18,7 @@ __all__ = [
     "load_local_causal_lm", "build_sft_examples",
     "make_causal_lm_collator", "summarize_sft_examples", "attach_lora_adapter",
     "build_llm_resource_plan", "enforce_llm_resource_limits",
-    "inspect_lora_adapter", "validate_adapter_base_compatibility",
+    "build_model_fingerprint", "inspect_lora_adapter", "save_model_fingerprint",
+    "validate_adapter_base_compatibility",
     "validate_model_tokenizer_compatibility",
 ]
