@@ -386,7 +386,6 @@ class PyTorchDLEngine:
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         training_elapsed = time.perf_counter() - training_started_at
-        resource_summary = resource_monitor.stop()
         measured_steps_per_second = (
             (len(train_loader) * epochs) / training_elapsed
             if training_elapsed > 0 else None
