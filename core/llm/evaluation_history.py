@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Mapping
 from uuid import uuid4
 
-from core.llm.semantic_evaluation import _validate_report
+from core.llm.semantic_evaluation import _validate_name, _validate_report
 
 
 def _canonical_hash(payload: Mapping[str, Any]) -> str:
@@ -26,10 +26,10 @@ def _normalize_report(report: Mapping[str, object]) -> dict[str, Any]:
     results = []
     for item in raw_results:
         findings = item.get("finding_codes", [])
-        if not isinstance(findings, list) or any(
-            not isinstance(code, str) or not code for code in findings
-        ):
-            raise ValueError("finding_codes debe ser una lista de códigos no vacía por elemento.")
+        if not isinstance(findings, list):
+            raise ValueError("finding_codes debe ser una lista de códigos.")
+        for code in findings:
+            _validate_name(code, "finding_code")
         results.append({
             "case_id": item["case_id"],
             "scores": normalized[item["case_id"]],
