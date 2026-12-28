@@ -29,6 +29,12 @@ from torchvision import datasets, transforms
 from core.checkpoint_selection import is_better_checkpoint
 from core.focal_loss import FocalLoss
 from core.runtime.device import detect_device
+from core.runtime.torch_precision import (
+    TorchRuntimeConfig,
+    autocast_context,
+    create_grad_scaler,
+    resolve_precision,
+)
 
 
 LABELS = (
@@ -188,6 +194,7 @@ def run_epoch(
     optimizer: torch.optim.Optimizer | None = None,
     scaler: Any | None = None,
     use_amp: bool = False,
+    precision_config: TorchRuntimeConfig | None = None,
 ) -> tuple[float, float]:
     training = optimizer is not None
     model.train(training)
@@ -197,18 +204,20 @@ def run_epoch(
     correct = 0
 
     for images, labels in loader:
-        images = images.to(device, non_blocking=use_amp)
-        labels = labels.to(device, non_blocking=use_amp)
+        images = images.to(device, non_blocking=device.type == "cuda")
+        labels = labels.to(device, non_blocking=device.type == "cuda")
 
         if training:
             optimizer.zero_grad(set_to_none=True)
 
-        autocast_context = (
-            torch.autocast("cuda", dtype=torch.float16)
+        amp_context = (
+            autocast_context(precision_config)
+            if precision_config is not None
+            else torch.autocast("cuda", dtype=torch.float16)
             if use_amp else nullcontext()
         )
         with torch.set_grad_enabled(training):
-            with autocast_context:
+            with amp_context:
                 logits = model(images)
                 loss = criterion(logits, labels)
 
@@ -245,18 +254,21 @@ def collect_predictions(
     loader: DataLoader,
     device: torch.device,
     use_amp: bool = False,
+    precision_config: TorchRuntimeConfig | None = None,
 ) -> tuple[list[int], list[int]]:
     model.eval()
     expected: list[int] = []
     predicted: list[int] = []
 
     for images, labels in loader:
-        autocast_context = (
-            torch.autocast("cuda", dtype=torch.float16)
+        amp_context = (
+            autocast_context(precision_config)
+            if precision_config is not None
+            else torch.autocast("cuda", dtype=torch.float16)
             if use_amp else nullcontext()
         )
-        with autocast_context:
-            logits = model(images.to(device, non_blocking=use_amp))
+        with amp_context:
+            logits = model(images.to(device, non_blocking=device.type == "cuda"))
         predicted.extend(logits.argmax(dim=1).cpu().tolist())
         expected.extend(labels.tolist())
 
@@ -276,6 +288,12 @@ def main() -> None:
     parser.add_argument("--patience", type=int, default=7)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
+    parser.add_argument(
+        "--precision",
+        choices=("auto", "float32", "float16", "bfloat16"),
+        default="auto",
+        help="Política de precisión; auto usa float16 en CUDA y float32 en CPU/MPS.",
+    )
     parser.add_argument("--max-train", type=int, default=0)
     parser.add_argument("--max-eval", type=int, default=0)
     parser.add_argument(
@@ -317,8 +335,14 @@ def main() -> None:
     set_seed(args.seed)
 
     device = choose_device(args.device)
+    precision_config = resolve_precision(device, args.precision)
     print(f"Dataset: {args.dataset}")
     print(f"Dispositivo: {device}")
+    print(
+        f"Precisión: {precision_config.precision} "
+        f"(autocast={precision_config.autocast_enabled}, "
+        f"GradScaler={precision_config.grad_scaler_enabled})"
+    )
 
     if device.type == "cuda":
         print(f"GPU: {torch.cuda.get_device_name(0)}")
@@ -438,11 +462,8 @@ def main() -> None:
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode="min", factor=0.5, patience=2
     )
-    use_amp = device.type == "cuda"
-    try:
-        scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
-    except (AttributeError, TypeError):
-        scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
+    use_amp = precision_config.autocast_enabled
+    scaler = create_grad_scaler(precision_config)
 
     args.output.mkdir(parents=True, exist_ok=True)
     best_path = args.output / "face_emotion_best.pth"
@@ -474,13 +495,16 @@ def main() -> None:
 
     for epoch in range(1, args.epochs + 1):
         train_loss, train_acc = run_epoch(
-            model, train_loader, criterion, device, optimizer, scaler, use_amp
+            model, train_loader, criterion, device, optimizer, scaler, use_amp,
+            precision_config=precision_config,
         )
         val_loss, val_acc = run_epoch(
-            model, val_loader, criterion, device, use_amp=use_amp
+            model, val_loader, criterion, device, use_amp=use_amp,
+            precision_config=precision_config,
         )
         val_expected, val_predicted = collect_predictions(
-            model, val_loader, device, use_amp=use_amp
+            model, val_loader, device, use_amp=use_amp,
+            precision_config=precision_config,
         )
         val_macro_f1 = float(f1_score(
             val_expected,
@@ -552,6 +576,7 @@ def main() -> None:
                     "imbalance_strategy": args.imbalance_strategy,
                     "focal_gamma": args.focal_gamma,
                     "dataset": str(args.dataset),
+                    "precision": precision_config.precision,
                 },
                 "history": history,
             }, best_path)
@@ -576,7 +601,8 @@ def main() -> None:
 
     # El conjunto de prueba se evalúa solo al finalizar.
     test_expected, test_predicted = collect_predictions(
-        model, test_loader, device, use_amp=use_amp
+        model, test_loader, device, use_amp=use_amp,
+        precision_config=precision_config,
     )
 
     test_accuracy = accuracy_score(test_expected, test_predicted)
@@ -699,6 +725,8 @@ def main() -> None:
         "elapsed_seconds": round(time.time() - start_time, 2),
         "device": str(device),
         "mixed_precision": use_amp,
+        "precision": precision_config.precision,
+        "grad_scaler_enabled": precision_config.grad_scaler_enabled,
         "batch_size": args.batch_size,
         "num_workers": args.num_workers,
         "epochs_requested": args.epochs,
@@ -744,6 +772,7 @@ def main() -> None:
                 "focal_gamma": args.focal_gamma,
                 "device": str(device),
                 "mixed_precision": use_amp,
+                "precision": precision_config.precision,
                 "seed": args.seed,
             },
             artefactos={
