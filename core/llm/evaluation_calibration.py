@@ -80,7 +80,7 @@ def analyze_score_calibration(
     sufficient = count >= minimum_cases
     status = (
         "insufficient_evidence" if not sufficient
-        else "score_error_signal" if mae > threshold
+        else "score_error_signal" if mae > threshold and not math.isclose(mae, threshold, rel_tol=1e-12, abs_tol=1e-12)
         else "within_error_tolerance"
     )
     return {
@@ -200,11 +200,11 @@ def detect_confidence_miscalibration(
     ]
     overconfident = [
         int(item["index"]) for item in eligible
-        if float(item["calibration_gap"]) > tolerance
+        if float(item["calibration_gap"]) > tolerance and not math.isclose(float(item["calibration_gap"]), tolerance, rel_tol=1e-12, abs_tol=1e-12)
     ]
     underconfident = [
         int(item["index"]) for item in eligible
-        if float(item["calibration_gap"]) < -tolerance
+        if float(item["calibration_gap"]) < -tolerance and not math.isclose(float(item["calibration_gap"]), -tolerance, rel_tol=1e-12, abs_tol=1e-12)
     ]
     if not reliability["sample_adequate"] or not eligible:
         status = "insufficient_evidence"
