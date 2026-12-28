@@ -51,13 +51,20 @@ def build_sft_examples(
             if not line.strip():
                 continue
             row = json.loads(line)
-            rendered = tokenizer.apply_chat_template(
-                row["messages"],
-                tokenize=True,
-                add_generation_prompt=False,
-                return_dict=True,
-                return_assistant_tokens_mask=True,
-            )
+            try:
+                rendered = tokenizer.apply_chat_template(
+                    row["messages"],
+                    tokenize=True,
+                    add_generation_prompt=False,
+                    return_dict=True,
+                    return_assistant_tokens_mask=True,
+                )
+            except TypeError as error:
+                raise RuntimeError(
+                    "La versión de Transformers/tokenizer no admite "
+                    "return_assistant_tokens_mask; actualiza Transformers "
+                    "o usa un chat_template compatible."
+                ) from error
             if not hasattr(rendered, "get"):
                 raise ValueError("La plantilla debe devolver un resultado tipo mapping.")
             if "assistant_masks" not in rendered:
