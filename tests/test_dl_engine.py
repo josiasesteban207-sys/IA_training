@@ -97,3 +97,24 @@ def test_dl_engine_trains_with_cuda_when_requested(tmp_path):
     assert result.metadata["device"].startswith("cuda")
     assert result.metadata["precision"] == "float32"
     assert result.metadata["cuda_peak_allocated_bytes"] > 0
+
+def test_dl_engine_preflight_reports_steps_storage_and_unknown_memory(tmp_path):
+    dataset = _dataset(tmp_path / "images")
+    request = _request(dataset, tmp_path / "models", epochs=2, batch_size=4)
+    engine = PyTorchDLEngine()
+
+    engine.validate(request)
+    result = TrainingEngineRegistry()
+    result.register(engine)
+    trained = result.run(request)
+    forecast = trained.metadata["resource_preflight"]
+
+    assert forecast["steps_per_epoch"] == 3
+    assert forecast["total_steps"] == 6
+    assert forecast["dataset_bytes"] > 0
+    assert forecast["estimated_checkpoint_bytes"] > 0
+    assert forecast["required_free_bytes_with_margin"] > forecast["estimated_checkpoint_bytes"]
+    assert forecast["estimated_duration_seconds"] is None
+    assert forecast["predicted_peak_ram_bytes"] is None
+    assert forecast["predicted_peak_vram_bytes"] is None
+    assert trained.metadata["training_duration_seconds"] > 0
