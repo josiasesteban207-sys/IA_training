@@ -1,0 +1,312 @@
+"""PyTorch image-classification engine with shared device and precision policy.
+
+Input format: one directory per class, containing image files. The adapter
+loads images lazily and writes a self-describing checkpoint without replacing
+existing artifacts by default.
+"""
+from __future__ import annotations
+
+import math
+import os
+import random
+import re
+from pathlib import Path
+
+from core.engines.contracts import TrainingRequest, TrainingResult
+from core.runtime.device import detect_device
+from core.runtime.torch_precision import (
+    autocast_context,
+    create_grad_scaler,
+    cuda_memory_snapshot,
+    resolve_precision,
+)
+
+_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+
+
+class _ImageFolderDataset:
+    """Small PIL-backed dataset to avoid a hard torchvision dependency."""
+
+    def __init__(self, samples, image_size: int):
+        self.samples = samples
+        self.image_size = image_size
+
+    def __len__(self):
+        return len(self.samples)
+
+    def __getitem__(self, index):
+        import numpy as np
+        import torch
+        from PIL import Image
+
+        path, label = self.samples[index]
+        with Image.open(path) as source:
+            image = source.convert("RGB").resize(
+                (self.image_size, self.image_size), Image.Resampling.BILINEAR
+            )
+            array = np.asarray(image, dtype=np.float32) / 255.0
+        tensor = torch.from_numpy(array).permute(2, 0, 1).contiguous()
+        return tensor, label
+
+
+def _collect_samples(dataset_dir: Path):
+    if not dataset_dir.is_dir():
+        raise FileNotFoundError(f"No existe el directorio de imágenes: {dataset_dir}")
+    class_dirs = sorted(path for path in dataset_dir.iterdir() if path.is_dir())
+    if len(class_dirs) < 2:
+        raise ValueError("Se requieren al menos dos carpetas de clase.")
+    classes = [path.name for path in class_dirs]
+    samples = []
+    for label, class_dir in enumerate(class_dirs):
+        files = sorted(
+            path for path in class_dir.rglob("*")
+            if path.is_file() and path.suffix.lower() in _IMAGE_SUFFIXES
+        )
+        if len(files) < 2:
+            raise ValueError(
+                f"La clase {class_dir.name!r} necesita al menos dos imágenes."
+            )
+        samples.extend((path, label) for path in files)
+    if len(samples) < 10:
+        raise ValueError("Se requieren al menos 10 imágenes en total.")
+    return samples, classes
+
+
+def _split_samples(samples, class_names, validation_split: float, seed: int):
+    rng = random.Random(seed)
+    train, validation = [], []
+    for label in range(len(class_names)):
+        class_samples = [sample for sample in samples if sample[1] == label]
+        rng.shuffle(class_samples)
+        count = max(1, math.ceil(len(class_samples) * validation_split))
+        if count >= len(class_samples):
+            count = len(class_samples) - 1
+        validation.extend(class_samples[:count])
+        train.extend(class_samples[count:])
+    rng.shuffle(train)
+    rng.shuffle(validation)
+    return train, validation
+
+
+def _build_model(num_classes: int):
+    import torch.nn as nn
+
+    return nn.Sequential(
+        nn.Conv2d(3, 16, kernel_size=3, padding=1),
+        nn.ReLU(inplace=True),
+        nn.MaxPool2d(2),
+        nn.Conv2d(16, 32, kernel_size=3, padding=1),
+        nn.ReLU(inplace=True),
+        nn.MaxPool2d(2),
+        nn.Conv2d(32, 64, kernel_size=3, padding=1),
+        nn.ReLU(inplace=True),
+        nn.AdaptiveAvgPool2d((1, 1)),
+        nn.Flatten(),
+        nn.Linear(64, num_classes),
+    )
+
+
+class PyTorchDLEngine:
+    """Train a baseline CNN for supervised image classification."""
+
+    family = "dl"
+
+    def validate(self, request: TrainingRequest) -> None:
+        config = request.config
+        if config.get("task", "image_classification") != "image_classification":
+            raise ValueError("Esta versión DL admite image_classification.")
+        dataset_dir = config.get("dataset_dir")
+        artifact_dir = config.get("artifact_dir")
+        if not isinstance(dataset_dir, (str, Path)) or not str(dataset_dir).strip():
+            raise ValueError("Debes indicar dataset_dir explícitamente.")
+        if not isinstance(artifact_dir, (str, Path)) or not str(artifact_dir).strip():
+            raise ValueError("Debes indicar artifact_dir explícitamente.")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", request.experiment_id):
+            raise ValueError("experiment_id contiene caracteres no permitidos.")
+
+        dataset_path = Path(dataset_dir).expanduser()
+        _collect_samples(dataset_path)
+        artifact_path = Path(artifact_dir).expanduser() / f"{request.experiment_id}.pt"
+        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
+            raise FileExistsError(
+                f"El artefacto ya existe: {artifact_path}. "
+                "Usa otro experiment_id o autoriza overwrite_artifact."
+            )
+
+        for name, default, minimum, maximum in (
+            ("epochs", 5, 1, 500),
+            ("batch_size", 16, 1, 512),
+            ("image_size", 64, 16, 512),
+            ("num_workers", 0, 0, 16),
+        ):
+            value = config.get(name, default)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise TypeError(f"{name} debe ser entero.")
+            if not minimum <= value <= maximum:
+                raise ValueError(f"{name} debe estar entre {minimum} y {maximum}.")
+
+        learning_rate = config.get("learning_rate", 0.001)
+        if isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float)):
+            raise TypeError("learning_rate debe ser numérico.")
+        if not math.isfinite(float(learning_rate)) or not 0 < float(learning_rate) <= 1:
+            raise ValueError("learning_rate debe estar en el intervalo (0, 1].")
+
+        validation_split = config.get("validation_split", 0.2)
+        if isinstance(validation_split, bool) or not isinstance(validation_split, (int, float)):
+            raise TypeError("validation_split debe ser numérico.")
+        if not 0.05 <= float(validation_split) <= 0.5:
+            raise ValueError("validation_split debe estar entre 0.05 y 0.5.")
+
+        device = detect_device(request.target.device)
+        resolve_precision(device, config.get("precision", "auto"))
+
+    def train(self, request: TrainingRequest) -> TrainingResult:
+        import torch
+        from sklearn.metrics import accuracy_score, f1_score
+        from torch import nn
+        from torch.utils.data import DataLoader
+
+        config = request.config
+        dataset_dir = Path(str(config["dataset_dir"])).expanduser()
+        artifact_dir = Path(str(config["artifact_dir"])).expanduser()
+        artifact_path = artifact_dir / f"{request.experiment_id}.pt"
+        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
+            raise FileExistsError(f"El artefacto ya existe: {artifact_path}.")
+
+        samples, class_names = _collect_samples(dataset_dir)
+        seed = int(config.get("seed", 42))
+        random.seed(seed)
+        torch.manual_seed(seed)
+        if torch.cuda.is_available():
+            torch.cuda.manual_seed_all(seed)
+
+        train_samples, validation_samples = _split_samples(
+            samples, class_names, float(config.get("validation_split", 0.2)), seed
+        )
+        image_size = int(config.get("image_size", 64))
+        batch_size = int(config.get("batch_size", 16))
+        workers = int(config.get("num_workers", 0))
+        train_loader = DataLoader(
+            _ImageFolderDataset(train_samples, image_size),
+            batch_size=batch_size,
+            shuffle=True,
+            num_workers=workers,
+            pin_memory=False,
+        )
+        validation_loader = DataLoader(
+            _ImageFolderDataset(validation_samples, image_size),
+            batch_size=batch_size,
+            shuffle=False,
+            num_workers=workers,
+            pin_memory=False,
+        )
+
+        device = detect_device(request.target.device)
+        runtime = resolve_precision(device, config.get("precision", "auto"))
+        model = _build_model(len(class_names)).to(device)
+        optimizer = torch.optim.Adam(
+            model.parameters(), lr=float(config.get("learning_rate", 0.001))
+        )
+        criterion = nn.CrossEntropyLoss()
+        scaler = create_grad_scaler(runtime)
+        epochs = int(config.get("epochs", 5))
+        best_loss = float("inf")
+        best_epoch = 0
+        best_state = None
+
+        if device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(device)
+
+        for epoch in range(1, epochs + 1):
+            model.train()
+            for images, labels in train_loader:
+                images = images.to(device, non_blocking=device.type == "cuda")
+                labels = labels.to(device, non_blocking=device.type == "cuda")
+                optimizer.zero_grad(set_to_none=True)
+                with autocast_context(runtime):
+                    logits = model(images)
+                    loss = criterion(logits, labels)
+                scaler.scale(loss).backward()
+                scaler.step(optimizer)
+                scaler.update()
+
+            model.eval()
+            losses, actual, predicted = [], [], []
+            with torch.no_grad():
+                for images, labels in validation_loader:
+                    images = images.to(device, non_blocking=device.type == "cuda")
+                    labels = labels.to(device, non_blocking=device.type == "cuda")
+                    with autocast_context(runtime):
+                        logits = model(images)
+                        loss = criterion(logits, labels)
+                    losses.append(float(loss.detach().float().cpu()))
+                    predicted.extend(logits.argmax(dim=1).cpu().tolist())
+                    actual.extend(labels.cpu().tolist())
+
+            validation_loss = sum(losses) / max(1, len(losses))
+            if validation_loss < best_loss:
+                best_loss = validation_loss
+                best_epoch = epoch
+                best_state = {
+                    key: value.detach().cpu().clone()
+                    for key, value in model.state_dict().items()
+                }
+
+        if best_state is None:
+            raise RuntimeError("El entrenamiento no produjo un checkpoint válido.")
+
+        metrics = {
+            "val_loss": float(best_loss),
+            "accuracy": float(accuracy_score(actual, predicted)),
+            "f1_macro": float(f1_score(actual, predicted, average="macro", zero_division=0)),
+        }
+        artifact_dir.mkdir(parents=True, exist_ok=True)
+        temporary_path = artifact_path.with_name(artifact_path.name + ".tmp")
+        try:
+            torch.save(
+                {
+                    "state_dict": best_state,
+                    "architecture": "baseline_cnn_v1",
+                    "class_names": class_names,
+                    "image_size": image_size,
+                    "experiment_id": request.experiment_id,
+                    "metrics": metrics,
+                    "best_epoch": best_epoch,
+                },
+                temporary_path,
+            )
+            if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
+                raise FileExistsError(f"El artefacto ya existe: {artifact_path}.")
+            os.replace(temporary_path, artifact_path)
+        finally:
+            if temporary_path.exists():
+                temporary_path.unlink()
+
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+        memory = cuda_memory_snapshot(device)
+        peak_memory = (
+            int(torch.cuda.max_memory_allocated(device))
+            if device.type == "cuda" else None
+        )
+        return TrainingResult(
+            experiment_id=request.experiment_id,
+            model_family="dl",
+            status="completed",
+            metrics=metrics,
+            artifacts=(str(artifact_path.resolve()),),
+            metadata={
+                "task": "image_classification",
+                "framework": "pytorch",
+                "architecture": "baseline_cnn_v1",
+                "device": str(device),
+                "precision": runtime.precision,
+                "epochs_requested": epochs,
+                "best_epoch": best_epoch,
+                "train_samples": len(train_samples),
+                "validation_samples": len(validation_samples),
+                "class_names": class_names,
+                "cuda_memory": memory,
+                "cuda_peak_allocated_bytes": peak_memory,
+            },
+        )
