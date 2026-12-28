@@ -112,3 +112,10 @@ La primera versión requiere que el usuario proporcione dataset, columna objetiv
 La primera versión es un baseline para clasificación de imágenes, no un entrenador universal de arquitecturas arbitrarias ni un motor LLM. Acepta ejecución local únicamente. Si se solicita un destino remoto, falla explícitamente en lugar de ejecutar localmente de forma silenciosa. La ejecución remota sigue pendiente de un runner real y autenticado.
 
 Configuración mínima: `dataset_dir`, `artifact_dir`, `epochs`, `batch_size`, `image_size` y `precision`. El experimento debe contar con aprobación humana antes de que el registro invoque el motor.
+
+
+### Resource Intelligence en el motor DL
+
+Antes de iniciar un experimento de clasificación de imágenes, el motor calcula los pasos por época, los pasos totales, el tamaño real de los archivos de imagen y una aproximación conservadora del espacio requerido para el checkpoint. Comprueba el espacio libre disponible en el volumen de destino y se niega a comenzar si no alcanza para guardar el artefacto estimado.
+
+La duración queda sin calibrar hasta contar con un piloto o throughput histórico. La RAM y la VRAM previstas permanecen como desconocidas: no se deducen del tamaño del dataset. Al terminar, el motor registra la duración observada y el pico de VRAM medido cuando se ejecuta en CUDA. El espacio libre y las mediciones son capturas puntuales, no garantías para toda la ejecución.
