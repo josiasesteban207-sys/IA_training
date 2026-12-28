@@ -55,7 +55,7 @@ def build_model_fingerprint(model_dir: str | Path) -> dict[str, Any]:
     if not root.is_dir():
         raise NotADirectoryError(root)
     entries = []
-    for current, dirs, names in __import__("os").walk(root, followlinks=False):
+    for current, dirs, names in os.walk(root, followlinks=False):
         current_path = Path(current)
         dirs[:] = sorted(name for name in dirs if not (current_path / name).is_symlink())
         for name in sorted(names):
