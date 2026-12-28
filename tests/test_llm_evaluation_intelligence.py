@@ -139,3 +139,39 @@ def test_threshold_derivation_rejects_different_case_sets():
 
     with pytest.raises(ValueError, match="mismos casos"):
         derive_evaluation_thresholds(reports)
+
+
+def test_derived_threshold_bundle_can_be_passed_directly_to_regression_analysis():
+    history = [
+        _report([0.80] * 12),
+        _report([0.82] * 12),
+        _report([0.78] * 12),
+    ]
+    thresholds = derive_evaluation_thresholds(history)
+    baseline = _report([0.80] * 12)
+    candidate = _report([0.79] * 12)
+
+    result = analyze_evaluation_regressions(
+        baseline, candidate, thresholds=thresholds, bootstrap_samples=100
+    )
+
+    assert result["dimensions"]["quality"]["maximum_allowed_drop"] == pytest.approx(
+        thresholds["dimensions"]["quality"]["threshold"]
+    )
+
+
+def test_rejects_historical_thresholds_from_different_evaluator():
+    history = [
+        _report([0.80] * 12, evaluator_id="judge_v1"),
+        _report([0.82] * 12, evaluator_id="judge_v1"),
+        _report([0.78] * 12, evaluator_id="judge_v1"),
+    ]
+    thresholds = derive_evaluation_thresholds(history)
+
+    with pytest.raises(ValueError, match="mismo evaluator_id"):
+        analyze_evaluation_regressions(
+            _report([0.8] * 12, evaluator_id="judge_v2"),
+            _report([0.7] * 12, evaluator_id="judge_v2"),
+            thresholds=thresholds,
+            bootstrap_samples=100,
+        )
