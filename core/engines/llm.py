@@ -54,6 +54,8 @@ class LocalLLMSFTEngine:
             raise ValueError("target_modules debe ser una lista explícita no vacía.")
         if config.get("device", "auto") not in {"auto", "cpu", "cuda"}:
             raise ValueError("device debe ser auto, cpu o cuda.")
+        if request.target.device in {"cpu", "cuda"} and config.get("device", "auto") in {"cpu", "cuda"} and request.target.device != config.get("device"):
+            raise ValueError("config.device no puede contradecir el dispositivo explícito de TrainingRequest.target.")
         interval = config.get("telemetry_interval_seconds", 1.0)
         if isinstance(interval, bool) or not isinstance(interval, (int, float)) or interval <= 0:
             raise ValueError("telemetry_interval_seconds debe ser positivo.")
@@ -64,7 +66,7 @@ class LocalLLMSFTEngine:
         import torch
 
         config = request.config
-        device = config.get("device", request.target.device)
+        device = request.target.device if request.target.device != "auto" else config.get("device", "auto")
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         return build_llm_resource_plan(
@@ -152,6 +154,8 @@ class LocalLLMSFTEngine:
                 model=model, args=args, train_dataset=examples,
                 data_collator=make_causal_lm_collator(tokenizer),
             )
+            if device == "cuda":
+                torch.cuda.reset_peak_memory_stats()
             monitor = ResourceMonitor(
                 storage_path=destination.parent,
                 interval_seconds=float(config.get("telemetry_interval_seconds", 1.0)),
