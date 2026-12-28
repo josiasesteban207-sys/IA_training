@@ -120,3 +120,49 @@ def test_dl_engine_preflight_reports_steps_storage_and_unknown_memory(tmp_path):
     assert trained.metadata["training_duration_seconds"] > 0
     assert trained.metadata["training_elapsed_seconds"] > 0
     assert trained.metadata["measured_steps_per_second"] > 0
+
+
+def test_dl_engine_persists_calibration_and_reuses_after_three_runs(tmp_path):
+    dataset = _dataset(tmp_path / "images")
+    artifacts = tmp_path / "models"
+    calibration = tmp_path / "history" / "dl.jsonl"
+    registry = TrainingEngineRegistry()
+    registry.register(PyTorchDLEngine())
+
+    for index in range(3):
+        settings = {
+            "dataset_dir": str(dataset),
+            "artifact_dir": str(artifacts),
+            "calibration_path": str(calibration),
+            "epochs": 1,
+            "batch_size": 4,
+            "image_size": 16,
+            "precision": "float32",
+            "seed": 9,
+        }
+        request = TrainingRequest(
+            f"dl-cal-{index}", "dl", config=settings,
+            target=ExecutionTarget(device="cpu"), approved=True,
+        )
+        result = registry.run(request)
+        assert result.metadata["telemetry_warning"] is None
+
+    next_request = TrainingRequest(
+        "dl-cal-next", "dl",
+        config={
+            "dataset_dir": str(dataset),
+            "artifact_dir": str(artifacts),
+            "calibration_path": str(calibration),
+            "epochs": 1,
+            "batch_size": 4,
+            "image_size": 16,
+            "precision": "float32",
+            "seed": 9,
+        },
+        target=ExecutionTarget(device="cpu"), approved=True,
+    )
+    next_result = registry.run(next_request)
+    forecast = next_result.metadata["resource_preflight"]
+    assert forecast["calibration_samples"] >= 3
+    assert forecast["duration_calibrated"] is True
+    assert forecast["estimated_duration_seconds"] is not None
