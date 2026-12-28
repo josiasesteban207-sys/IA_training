@@ -45,6 +45,7 @@ def inspect_local_model(model_dir: str | Path) -> dict[str, Any]:
         "hidden_size": config.get("hidden_size") or config.get("n_embd"),
         "num_hidden_layers": config.get("num_hidden_layers") or config.get("n_layer"),
         "vocab_size": config.get("vocab_size"),
+        "num_parameters": config.get("num_parameters") or config.get("num_params") or config.get("parameter_count"),
         "weight_files": weight_files,
         "weight_bytes": total_bytes,
         "config_file": "config.json",
