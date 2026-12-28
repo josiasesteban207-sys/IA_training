@@ -20,14 +20,23 @@ def is_better_checkpoint(
     if secondary_mode not in {"min", "max"}:
         raise ValueError("secondary_mode debe ser 'min' o 'max'.")
 
-    values = (candidate_primary, best_primary, candidate_secondary, best_secondary)
-    if not all(isfinite(float(value)) for value in values):
+    try:
+        candidate_primary = float(candidate_primary)
+        candidate_secondary = float(candidate_secondary)
+    except (TypeError, ValueError):
+        return False
+    if not isfinite(candidate_primary) or not isfinite(candidate_secondary):
         return False
 
-    candidate_primary = float(candidate_primary)
-    best_primary = float(best_primary)
-    candidate_secondary = float(candidate_secondary)
-    best_secondary = float(best_secondary)
+    try:
+        best_primary = float(best_primary)
+        best_secondary = float(best_secondary)
+    except (TypeError, ValueError):
+        return True
+    if not isfinite(best_primary):
+        return True
+    if not isfinite(best_secondary):
+        return True
 
     if primary_mode == "max":
         if candidate_primary != best_primary:
