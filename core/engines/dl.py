@@ -103,7 +103,7 @@ def _parameter_count(num_classes: int) -> int:
     )
 
 
-def _resource_preflight(dataset_path: Path, artifact_path: Path, samples, config):
+def _resource_preflight(artifact_path: Path, samples, config):
     """Build a conservative storage forecast without guessing RAM or VRAM."""
     dataset_bytes = sum(path.stat().st_size for path, _ in samples)
     epochs = int(config.get("epochs", 5))
@@ -226,7 +226,7 @@ class PyTorchDLEngine:
 
         device = detect_device(request.target.device)
         resolve_precision(device, config.get("precision", "auto"))
-        _resource_preflight(dataset_path, artifact_path, samples, config)
+        _resource_preflight(artifact_path, samples, config)
 
     def train(self, request: TrainingRequest) -> TrainingResult:
         import torch
@@ -289,6 +289,7 @@ class PyTorchDLEngine:
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
 
+        training_started_at = time.perf_counter()
         for epoch in range(1, epochs + 1):
             model.train()
             for images, labels in train_loader:
@@ -325,6 +326,14 @@ class PyTorchDLEngine:
                 }
                 best_actual = list(actual)
                 best_predicted = list(predicted)
+
+        if device.type == "cuda":
+            torch.cuda.synchronize(device)
+        training_elapsed = time.perf_counter() - training_started_at
+        measured_steps_per_second = (
+            (len(train_loader) * epochs) / training_elapsed
+            if training_elapsed > 0 else None
+        )
 
         if best_state is None:
             raise RuntimeError("El entrenamiento no produjo un checkpoint válido.")
@@ -384,6 +393,8 @@ class PyTorchDLEngine:
                 "cuda_peak_allocated_bytes": peak_memory,
                 "resource_preflight": preflight,
                 "training_duration_seconds": round(time.perf_counter() - started_at, 6),
+                "training_elapsed_seconds": round(training_elapsed, 6),
+                "measured_steps_per_second": measured_steps_per_second,
                 "measured_cuda_peak_allocated_bytes": peak_memory,
             },
         )
