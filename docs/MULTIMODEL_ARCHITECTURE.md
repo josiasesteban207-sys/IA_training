@@ -164,3 +164,14 @@ Las propuestas del optimizador son recomendaciones, no autorizaciones de ejecuci
 El comparador histórico también agrupa por familia cuando no se solicita un filtro, evitando combinar métricas incompatibles. El consumo de almacenamiento se cuenta una sola vez y los deltas negativos no se interpretan como espacio consumido.
 
 Estas cinco etapas agregan trazabilidad y controles de calidad. No equivalen a un motor LLM, exportación ONNX, servidor remoto ni interfaz gráfica, que continúan como trabajo posterior.
+
+
+## LLM Foundation: etapas 14 a 18
+
+14. **Dataset conversacional:** `core.llm.chat_dataset.inspect_chat_jsonl` valida JSONL con mensajes `system`, `user` y `assistant`, turnos alternados y respuesta final del asistente. Devuelve conteos y metadatos, no el contenido de las conversaciones. No admite mensajes de herramientas en esta primera versión.
+15. **Tokenizador local:** `core.llm.local_model.load_local_tokenizer` usa Transformers con `local_files_only=True` y `trust_remote_code=False`. No descarga modelos ni ejecuta código remoto. Requiere que Transformers y los archivos del tokenizador ya estén instalados localmente.
+16. **Inspección de modelos locales:** `inspect_local_model` lee `config.json`, identifica archivos de pesos y estima su tamaño sin deserializarlos. Solo inspecciona el directorio indicado; no busca modelos automáticamente ni carga pesos.
+17. **Planificación LoRA/QLoRA:** `estimate_lora_memory` calcula componentes aproximados de memoria para pesos base, adaptadores, gradientes, estados del optimizador y una aproximación de activaciones. Es una estimación de planificación, no una garantía de que el modelo quepa en VRAM. Se necesita un piloto medido para validar el consumo real.
+18. **Evaluación textual inicial:** `evaluate_text_pairs` calcula coincidencia exacta y F1 léxico por tokens sobre predicciones y referencias alineadas. No mide comprensión ni calidad semántica; los resultados requieren revisión humana.
+
+Estas etapas forman la base de datos, inspección, planificación y evaluación para LLM. **Todavía no existe un motor de fine-tuning LLM**: faltan la carga controlada de arquitectura/pesos, integración de PEFT/LoRA, bucle de entrenamiento, checkpoints, evaluación con benchmark y pruebas en GPU. El motor no debe declararse disponible hasta completar y validar esos componentes.
