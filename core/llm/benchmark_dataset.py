@@ -24,12 +24,16 @@ def inspect_benchmark_jsonl(
 
     record_count = 0
     total_bytes = 0
+    truncated = False
     seen_ids: set[str] = set()
     with source.open("rb") as stream:
         for line_number, raw_line in enumerate(stream, start=1):
             total_bytes += len(raw_line)
             if not raw_line.strip():
                 continue
+            if max_records is not None and record_count >= max_records:
+                truncated = True
+                break
             try:
                 record = json.loads(raw_line)
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -49,15 +53,13 @@ def inspect_benchmark_jsonl(
                     raise ValueError(f"id duplicado en la línea {line_number}.")
                 seen_ids.add(case_id)
             record_count += 1
-            if max_records is not None and record_count >= max_records:
-                break
 
     if record_count == 0:
         raise ValueError("El benchmark no contiene casos válidos.")
     return {
         "record_count": record_count,
         "bytes_scanned": total_bytes,
-        "truncated_scan": max_records is not None and record_count >= max_records,
+        "truncated_scan": truncated,
         "content_retained": False,
         "absolute_path_retained": False,
         "schema": "prompt_reference_jsonl_v1",
