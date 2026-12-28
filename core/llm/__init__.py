@@ -5,9 +5,12 @@ from core.llm.memory_estimator import estimate_lora_memory
 from core.llm.model_loader import load_local_causal_lm
 from core.llm.sft_dataset import build_sft_examples, make_causal_lm_collator
 from core.llm.adapters import attach_lora_adapter
+from core.llm.resource_planner import build_llm_resource_plan
+from core.llm.budget import enforce_llm_resource_limits
 
 __all__ = [
     "inspect_chat_jsonl", "inspect_local_model", "estimate_lora_memory",
     "load_local_causal_lm", "build_sft_examples",
     "make_causal_lm_collator", "attach_lora_adapter",
+    "build_llm_resource_plan", "enforce_llm_resource_limits",
 ]
