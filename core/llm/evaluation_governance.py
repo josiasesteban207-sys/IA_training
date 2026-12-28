@@ -16,6 +16,7 @@ from typing import Mapping, Sequence
 
 _ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
 _GROUP = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_. -]{0,63}$")
+_SHA256 = re.compile(r"^(?:sha256:)?[a-f0-9]{64}$")
 _OUTCOMES = {"pass", "fail", "not_tested"}
 _SEVERITIES = {"low", "medium", "high"}
 _DECISIONS = {"pending", "approved_for_review", "rejected"}
@@ -35,6 +36,13 @@ def _score(value: object, label: str = "score") -> float:
     if not math.isfinite(result) or not 0.0 <= result <= 1.0:
         raise ValueError(f"{label} debe ser finito y estar entre 0 y 1.")
     return result
+
+
+def _canonical_record_hash(payload: Mapping[str, object]) -> str:
+    canonical = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def calibrate_evaluator(
@@ -59,14 +67,12 @@ def calibrate_evaluator(
         errors.append(abs(predicted - reference))
         signed.append(predicted - reference)
     count = len(ids)
-    mae = sum(errors) / count
-    bias = sum(signed) / count
     return {
         "schema": "llm_evaluator_calibration_v1",
         "sample_count": count,
         "minimum_cases": minimum_cases,
-        "mean_absolute_error": mae,
-        "mean_signed_error": bias,
+        "mean_absolute_error": sum(errors) / count,
+        "mean_signed_error": sum(signed) / count,
         "calibration_status": "review_required" if count < minimum_cases else "measured",
         "human_reference_used": True,
         "case_content_retained": False,
@@ -183,12 +189,13 @@ def build_governance_record(
         (report_id, "report_id"),
         (evaluator_id, "evaluator_id"),
         (reviewer_id, "reviewer_id"),
-        (dataset_fingerprint, "dataset_fingerprint"),
     ):
         _identifier(value, label)
-    if decision not in _DECISIONS:
+    if not isinstance(dataset_fingerprint, str) or not _SHA256.fullmatch(dataset_fingerprint):
+        raise ValueError("dataset_fingerprint debe ser SHA-256 hexadecimal (64 caracteres), opcionalmente prefijado por 'sha256:'.")
+    if not isinstance(decision, str) or decision not in _DECISIONS:
         raise ValueError("decision no reconocida.")
-    if rationale_code not in _RATIONALES:
+    if not isinstance(rationale_code, str) or rationale_code not in _RATIONALES:
         raise ValueError("rationale_code no reconocido.")
     if previous_record_hash is not None and (
         not isinstance(previous_record_hash, str)
@@ -208,5 +215,19 @@ def build_governance_record(
         "promotion_performed": False,
         "deployment_performed": False,
     }
-    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-    return {**payload, "record_hash": hashlib.sha256(canonical.encode("utf-8")).hexdigest()}
+    return {**payload, "record_hash": _canonical_record_hash(payload)}
+
+
+def verify_governance_record(record: Mapping[str, object]) -> bool:
+    """Verify record integrity; chain existence and storage immutability are external concerns."""
+    if not isinstance(record, Mapping):
+        raise TypeError("record debe ser un mapping.")
+    supplied_hash = record.get("record_hash")
+    if not isinstance(supplied_hash, str) or not re.fullmatch(r"[a-f0-9]{64}", supplied_hash):
+        return False
+    payload = {key: value for key, value in record.items() if key != "record_hash"}
+    try:
+        expected_hash = _canonical_record_hash(payload)
+    except (TypeError, ValueError):
+        return False
+    return hashlib.compare_digest(supplied_hash, expected_hash)
