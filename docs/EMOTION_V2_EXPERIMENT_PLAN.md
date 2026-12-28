@@ -21,6 +21,23 @@ los artefactos actuales ni confundir accuracy con calidad equilibrada por clase.
 1. Congelar el baseline actual y registrar commit, semilla, configuración y hashes del dataset.
 2. Dividir entrenamiento/validación de forma estratificada. No usar test para seleccionar hiperparámetros.
 3. Comparar una variable por experimento: pesos actuales, focal loss y muestreo ponderado.
+
+### Estrategias disponibles en el entrenador
+
+- `--imbalance-strategy class_weighted`: entropía cruzada con pesos por clase inversamente proporcionales a la raíz de la frecuencia. Es el comportamiento predeterminado actual.
+- `--imbalance-strategy focal_loss`: Focal Loss multiclass con `alpha` por clase y `gamma` configurable mediante `--focal-gamma` (predeterminado 2.0).
+- `--imbalance-strategy weighted_sampler`: muestreo con reemplazo y pesos inversamente proporcionales a la frecuencia; la pérdida no aplica pesos adicionales.
+- `--imbalance-strategy none`: entropía cruzada sin reponderación, como control.
+
+Ejecutar cada estrategia con la misma semilla, partición, arquitectura y presupuesto de épocas. Cambiar solo la estrategia entre ejecuciones. El test permanece reservado hasta elegir el candidato final.
+
+Ejemplos desde la raíz del repositorio:
+
+```powershell
+python -m core.trainers.train_facial_emotion_gisam --imbalance-strategy class_weighted --selection-metric macro_f1 --seed 42
+python -m core.trainers.train_facial_emotion_gisam --imbalance-strategy focal_loss --focal-gamma 2.0 --selection-metric macro_f1 --seed 42 --output runs/focal_loss
+python -m core.trainers.train_facial_emotion_gisam --imbalance-strategy weighted_sampler --selection-metric macro_f1 --seed 42 --output runs/weighted_sampler
+```
 4. Mantener arquitectura fija al comparar estrategias de balanceo.
 5. Después comparar arquitectura con la mejor estrategia de balanceo validada.
 6. Seleccionar candidatos usando macro F1 de validación y límites mínimos por clase definidos antes del experimento.
