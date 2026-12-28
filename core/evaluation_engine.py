@@ -79,15 +79,17 @@ class EvaluationEngine:
             "f1_weighted": float(f1_weighted),
             "f1_macro": float(f1_macro),
         }
+        # Compatibilidad: aprobado conserva el criterio histórico de F1 ponderado.
+        # La promoción equilibrada debe hacerse con EvaluationPolicyEngine y f1_macro.
         recommendations = []
-        if f1_macro >= objetivo_f1:
+        if f1_weighted >= objetivo_f1:
             approved = True
-            recommendations.append("El modelo alcanzó el objetivo de macro F1.")
+            recommendations.append("El modelo alcanzó el objetivo histórico de F1 ponderado.")
         else:
             approved = False
             recommendations.append(
-                "El modelo no alcanzó el objetivo de macro F1; revisar el "
-                "rendimiento por clase antes de promoverlo."
+                "El modelo no alcanzó el objetivo de F1 ponderado; revisar los datos "
+                "y el rendimiento por clase."
             )
 
         if f1_weighted - f1_macro >= 0.10:
