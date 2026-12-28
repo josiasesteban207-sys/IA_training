@@ -203,3 +203,7 @@ El preflight no carga pesos ni inicia entrenamiento. La estimación LoRA es deli
 La preparación SFT exige que el `chat_template` local devuelva `assistant_masks` mediante `return_assistant_tokens_mask=True`. La plantilla debe delimitar los turnos del asistente con bloques `{% generation %}...{% endgeneration %}`. El dataset conserva IDs, atención y máscara por ejemplo; el collator asigna `-100` a tokens de usuario, sistema y padding. Así, la pérdida se calcula solo sobre tokens que la plantilla identifica como salida del asistente.
 
 Si la plantilla no soporta máscaras o no marca ningún token del asistente, la preparación falla antes de cargar el modelo o iniciar el entrenamiento. No existe un fallback silencioso a pérdida sobre toda la conversación. Los ejemplos se truncan de forma alineada para no desfasar IDs y máscara. La compatibilidad de esta API depende de la versión de Transformers instalada y debe comprobarse en el entorno local antes de un entrenamiento real.
+
+### Auditoría del dataset SFT
+
+Cada ejemplo conserva un indicador de truncamiento alineado con sus IDs y máscara. `summarize_sft_examples` genera conteos de muestras, tokens totales, tokens supervisados del asistente, proporción de supervisión, longitudes y ejemplos truncados. El resumen no retiene texto ni rutas del dataset y queda asociado a los metadatos del experimento. No se descartan ejemplos ni se altera el dataset automáticamente.
