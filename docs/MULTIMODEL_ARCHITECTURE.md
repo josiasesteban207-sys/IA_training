@@ -129,3 +129,15 @@ Se requieren al menos tres ejecuciones comparables antes de estimar duración co
 
 
 El cálculo de pasos utiliza la partición real de entrenamiento después de separar validación por clase, de modo que el pronóstico no cuente imágenes reservadas para validación como pasos de optimización. La firma de calibración también distingue arquitectura, dispositivo, precisión, tamaño de imagen, batch size y workers.
+
+
+## Resource Intelligence 2.0
+
+La medición de recursos se separa del motor para que otros adaptadores puedan reutilizarla:
+
+1. **Resource Monitor:** captura periódica de CPU del proceso/sistema, RSS del proceso, RAM disponible/total, espacio libre del volumen y métricas CUDA disponibles. Los sensores no disponibles se representan como `null`, nunca como cero inventado.
+2. **Experiment Telemetry:** persiste resúmenes JSONL append-only por experimento. El registro evita rutas y contenidos de datasets; el usuario puede elegir `resource_telemetry_path`. No se borran automáticamente registros ni artefactos.
+3. **Resource Intelligence:** compara estimaciones disponibles con picos observados, informa desviaciones y produce recomendaciones explicables. Si RAM/VRAM no tienen estimación previa, el resultado es `unknown`, no una comparación ficticia.
+4. **Experiment Analyzer:** incorpora recomendaciones y anomalías en el resultado normalizado del experimento. Esta primera versión no cambia batch size, precisión, límites, procesos ni configuración automáticamente.
+
+En el motor DL, el intervalo de muestreo se configura con `telemetry_interval_seconds` (por defecto 1 segundo). El historial de recursos se guarda por defecto en `artifact_dir/telemetry/resource_runs.jsonl`; se puede cambiar con `resource_telemetry_path`. La telemetría no contiene rutas ni imágenes del dataset. Las métricas CPU/RAM dependen de psutil; la memoria CUDA depende de que PyTorch exponga el backend CUDA. El pico de VRAM es la asignación máxima reportada por PyTorch para el proceso, no el uso total de la GPU por todos los procesos.
