@@ -84,3 +84,14 @@ def test_llm_budget_rejects_gpu_when_target_disallows_it(tmp_path):
     )
     with pytest.raises(PermissionError, match="no permite usar GPU"):
         enforce_llm_resource_limits(plan, ResourceLimits(max_gpu_count=0), device="cuda")
+
+
+def test_llm_preflight_blocks_insufficient_artifact_storage(tmp_path):
+    plan = build_llm_resource_plan(
+        _model(tmp_path), _config(tmp_path), device="cpu",
+        ram_available_bytes=8 * 1024**3,
+        storage_free_bytes=16 * 1024**2, storage_reserve_bytes=1,
+    )
+    assert plan["status"] == "blocked"
+    with pytest.raises(OSError, match="artefacto"):
+        enforce_llm_resource_limits(plan, ResourceLimits())
