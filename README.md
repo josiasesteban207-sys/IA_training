@@ -171,3 +171,8 @@ Consulta [docs/SUPERVISED_AUTOMATION.md](docs/SUPERVISED_AUTOMATION.md) para pol
 ## Workflows de automatización supervisada
 
 Consulta [docs/AUTOMATION_WORKFLOWS.md](docs/AUTOMATION_WORKFLOWS.md) para definición de workflows DAG, compilación de planes dry-run, aprobación humana por paso y orquestación secuencial fail-fast.
+
+
+## Coordinación durable de workflows
+
+Consulta `docs/DURABLE_WORKFLOW_EXECUTION.md` para la integración de workflows DAG con el journal durable, registro previo a cada acción, conciliación por paso y recuperación que nunca reanuda ni reintenta automáticamente.
