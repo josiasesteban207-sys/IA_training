@@ -15,7 +15,7 @@ def test_steps_and_storage_are_calculated():
 def test_pilot_calibrates_duration_and_scenarios():
     forecast = estimate_training(TrainingRequest(samples=1000, epochs=2, batch_size=100, pilot_seconds=10, pilot_steps=20, safety_factor=1.2))
     assert forecast.time_calibrated
-    assert forecast.estimated_seconds == pytest.approx(120.0)
+    assert forecast.estimated_seconds == pytest.approx(12.0)
     assert forecast.optimistic_seconds < forecast.estimated_seconds < forecast.conservative_seconds
     assert forecast.confidence == "medium"
 
