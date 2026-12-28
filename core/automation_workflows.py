@@ -251,8 +251,11 @@ def execute_workflow(
         policy = policies.get(step.plan.policy_id)
         if not policy.enabled or step.plan.action not in policy.allowed_actions:
             raise PermissionError(f"El paso {step.step_id} ya no cumple la política.")
-        if step.plan.risk not in ("low", "medium", "high", "critical"):
+        risk_order = ("low", "medium", "high", "critical")
+        if step.plan.risk not in risk_order:
             raise PermissionError(f"El paso {step.step_id} tiene un riesgo inválido.")
+        if risk_order.index(step.plan.risk) > risk_order.index(policy.maximum_risk):
+            raise PermissionError(f"El riesgo del paso {step.step_id} supera la política vigente.")
         selected_policies[step.step_id] = policy
         if policy.require_human_approval:
             approval = approvals.get(step.step_id)
