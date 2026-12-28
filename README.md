@@ -148,3 +148,8 @@ Consulta [docs/LLM_EVALUATION_INTELLIGENCE.md](docs/LLM_EVALUATION_INTELLIGENCE.
 ## Análisis por segmentos LLM
 
 Consulta [docs/LLM_EVALUATION_SLICES.md](docs/LLM_EVALUATION_SLICES.md) para análisis estratificado, diferencias entre grupos, intervalos bootstrap ajustados y señales para revisión humana.
+
+
+## Monitoreo longitudinal de segmentos LLM
+
+Consulta [docs/LLM_EVALUATION_SLICE_MONITORING.md](docs/LLM_EVALUATION_SLICE_MONITORING.md) para snapshots agregados, seguimiento entre ejecuciones, alertas de deriva y revisión humana.
