@@ -69,3 +69,17 @@ La gestión de recursos se implementa en módulos independientes:
 - core/planning/forecast_report.py: informe JSON con series listas para gráficos de uso actual, picos previstos y escenarios de duración.
 
 Las estimaciones temporales permanecen sin valor cuando no existe calibración suficiente. No se inventan tiempos ni picos de memoria a partir del tamaño del dataset. Esta fase no inicia trabajos, borra datos, pausa procesos ni transfiere archivos. La aprobación humana y los límites de ejecución siguen siendo obligatorios para la futura integración con el orquestador.
+
+
+## Contrato común de motores (implementación inicial)
+
+El paquete `core/engines` define una interfaz independiente del framework:
+
+- `TrainingRequest`: identifica experimento, familia, configuración y destino de ejecución.
+- `TrainingEngine`: contrato que cada adaptador implementa con `validate()` y `train()`.
+- `TrainingResult`: normaliza estado, métricas, artefactos y metadatos.
+- `TrainingEngineRegistry`: registra motores explícitamente y despacha por familia.
+
+El registro exige aprobación explícita antes de invocar un motor. Si el destino es remoto, también exige autorización explícita de transferencia de datos. La validación de configuración ocurre antes del entrenamiento. Registrar una familia no instala frameworks ni inicia procesos automáticamente.
+
+Esta entrega establece el contrato y las pruebas con un motor simulado. Todavía no registra adaptadores productivos de scikit-learn, PyTorch o Transformers, ni implementa ejecución remota.
