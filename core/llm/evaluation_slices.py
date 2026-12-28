@@ -163,7 +163,8 @@ def analyze_evaluation_slices(
                 "lower_mean_group": low_name,
                 "mean_gap": gap,
                 "confidence_interval": {
-                    "level": confidence,
+                    "level": 1.0 - 2.0 * tail_probability,
+                    "familywise_confidence_level": confidence,
                     "familywise_adjustment": "bonferroni",
                     "comparisons": comparison_count,
                     "lower": lower,
