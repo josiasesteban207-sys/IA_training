@@ -95,3 +95,13 @@ def test_llm_preflight_blocks_insufficient_artifact_storage(tmp_path):
     assert plan["status"] == "blocked"
     with pytest.raises(OSError, match="artefacto"):
         enforce_llm_resource_limits(plan, ResourceLimits())
+
+
+def test_llm_budget_rejects_unimplemented_wall_clock_limit(tmp_path):
+    plan = build_llm_resource_plan(
+        _model(tmp_path), _config(tmp_path), device="cpu",
+        ram_available_bytes=8 * 1024**3,
+        storage_free_bytes=20 * 1024**3, storage_reserve_bytes=1,
+    )
+    with pytest.raises(NotImplementedError, match="límite de tiempo"):
+        enforce_llm_resource_limits(plan, ResourceLimits(max_runtime_seconds=60))
