@@ -21,7 +21,7 @@ En PowerShell, desde la raíz del proyecto:
 ```powershell
 uv python install 3.12
 uv venv --python 3.12 .venv
-.\.venv\Scripts\Activate.ps1
+.\\.venv\\Scripts\\Activate.ps1
 python -m pip install --upgrade pip
 uv pip install --python .venv\\Scripts\\python.exe torch torchvision --index-url https://download.pytorch.org/whl/cu132
 uv pip install --python .venv\\Scripts\\python.exe -r requirements.txt
@@ -77,7 +77,7 @@ python train_facial_emotion.py --epochs 30 --batch-size 64 --num-workers 2 --dev
 Ejemplo indicando ruta y GPU:
 
 ```powershell
-python train_facial_emotion.py --dataset "C:\ruta\fer2013" --epochs 30 --batch-size 64 --num-workers 2 --device cuda
+python train_facial_emotion.py --dataset "C:\\ruta\\fer2013" --epochs 30 --batch-size 64 --num-workers 2 --device cuda
 ```
 
 Prueba corta de funcionamiento (no sirve para medir calidad final):
@@ -100,7 +100,7 @@ El directorio indicado por `--output` (por defecto `models_mejorado/`) recibe:
 
 - `face_emotion_best.pth`: checkpoint de mejor pérdida de validación.
 - `face_emotion_final.pth`: pesos seleccionados y evaluados en test.
-- `face_emotion.onnx`: modelo exportado, entrada `[N,1,48,48]`, salida de siete logits.
+- `face_emotion.onnx`: modelo exportado para inferencia, entrada `[N,1,48,48]`, salida de siete logits.
 - `training_report.json`: historial, accuracy, macro-F1, métricas por clase y matriz de confusión.
 
 El preprocesamiento esperado es grayscale, resize 48×48 y valores float32 en [0,1]. GISAM debe aplicar softmax a los logits. Verifica esta interfaz antes de integrar un modelo nuevo.
@@ -137,7 +137,10 @@ python -c "import torch, torchvision, onnx, onnxruntime; print('torch',torch.__v
 
 Si PyTorch y torchvision no son compatibles, reinstala ambos siguiendo el selector oficial de PyTorch. Para CUDA, no instales una build CPU por accidente.
 
-
 ## Historial de evaluaciones LLM
 
 Consulta [docs/LLM_EVALUATION_HISTORY.md](docs/LLM_EVALUATION_HISTORY.md) para persistencia verificable de evaluaciones, análisis longitudinal, huellas de reproducibilidad y resúmenes de gobernanza.
+
+## Inteligencia evaluativa LLM
+
+Consulta [docs/LLM_EVALUATION_INTELLIGENCE.md](docs/LLM_EVALUATION_INTELLIGENCE.md) para detección de regresiones, umbrales históricos, intervalos de confianza bootstrap y alertas para revisión humana.
