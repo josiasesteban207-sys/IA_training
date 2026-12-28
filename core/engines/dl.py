@@ -16,6 +16,9 @@ from pathlib import Path
 
 from core.planning.training_estimator import TrainingRequest as ForecastRequest, estimate_training
 from core.planning.calibration import CalibrationRecord, CalibrationSignature, CalibrationStore
+from core.planning.resource_analyzer import analyze_resource_usage
+from core.telemetry.resources import ResourceMonitor
+from core.telemetry.experiment_store import ExperimentTelemetryStore
 
 from core.engines.contracts import TrainingRequest, TrainingResult
 from core.runtime.device import detect_device
@@ -336,7 +339,9 @@ class PyTorchDLEngine:
         if device.type == "cuda":
             torch.cuda.reset_peak_memory_stats(device)
 
+        resource_monitor = ResourceMonitor(storage_path=artifact_dir, interval_seconds=float(config.get("telemetry_interval_seconds", 1.0)))
         training_started_at = time.perf_counter()
+        resource_monitor.start()
         for epoch in range(1, epochs + 1):
             model.train()
             for images, labels in train_loader:
@@ -377,6 +382,7 @@ class PyTorchDLEngine:
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         training_elapsed = time.perf_counter() - training_started_at
+        resource_summary = resource_monitor.stop()
         measured_steps_per_second = (
             (len(train_loader) * epochs) / training_elapsed
             if training_elapsed > 0 else None
@@ -420,7 +426,14 @@ class PyTorchDLEngine:
             if device.type == "cuda" else None
         )
         telemetry_warning = None
+        telemetry_analysis = analyze_resource_usage(preflight, resource_summary)
+        resource_history_path = Path(str(config.get("resource_telemetry_path", artifact_dir / "telemetry" / "resource_runs.jsonl"))).expanduser()
         try:
+            ExperimentTelemetryStore(resource_history_path).append(
+                experiment_id=request.experiment_id,
+                model_family="dl",
+                summary={**resource_summary, "training_elapsed_seconds": training_elapsed, "steps_per_second": measured_steps_per_second, "analysis": telemetry_analysis},
+            )
             calibration_store.append(CalibrationRecord.create(
                 signature=signature,
                 experiment_id=request.experiment_id,
@@ -456,5 +469,8 @@ class PyTorchDLEngine:
                 "measured_cuda_peak_allocated_bytes": peak_memory,
                 "calibration_history_path": str(calibration_path),
                 "telemetry_warning": telemetry_warning,
+                "resource_telemetry": resource_summary,
+                "resource_analysis": telemetry_analysis,
+                "resource_telemetry_history_path": str(resource_history_path),
             },
         )
