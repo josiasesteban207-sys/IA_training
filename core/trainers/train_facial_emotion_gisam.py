@@ -22,7 +22,8 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import train_test_split
 from torch import nn
-from torch.utils.data import DataLoader, Dataset, Subset
+from torch.nn import functional as F
+from torch.utils.data import DataLoader, Dataset, Subset, WeightedRandomSampler
 from torchvision import datasets, transforms
 
 from core.checkpoint_selection import is_better_checkpoint
@@ -73,6 +74,26 @@ class EmotionCNN(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.classifier(self.features(x))
+
+
+class FocalLoss(nn.Module):
+    """Focal loss multiclass con alpha opcional para ponderar clases."""
+
+    def __init__(self, gamma: float = 2.0, alpha: torch.Tensor | None = None) -> None:
+        super().__init__()
+        if gamma < 0:
+            raise ValueError("gamma debe ser mayor o igual que cero.")
+        self.gamma = float(gamma)
+        self.register_buffer("alpha", alpha.detach().clone() if alpha is not None else None)
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        log_probs = F.log_softmax(logits, dim=1)
+        log_pt = log_probs.gather(1, targets.unsqueeze(1)).squeeze(1)
+        pt = log_pt.exp()
+        loss = -((1.0 - pt) ** self.gamma) * log_pt
+        if self.alpha is not None:
+            loss = self.alpha.to(dtype=logits.dtype)[targets] * loss
+        return loss.mean()
 
 
 class RemappedImageFolder(Dataset):
@@ -153,13 +174,16 @@ def make_loader(
     shuffle: bool,
     device: torch.device,
     num_workers: int = 2,
+    sampler: Any | None = None,
 ) -> DataLoader:
     options: dict[str, object] = {
         "batch_size": batch_size,
-        "shuffle": shuffle,
+        "shuffle": shuffle if sampler is None else False,
         "num_workers": num_workers,
         "pin_memory": device.type == "cuda",
     }
+    if sampler is not None:
+        options["sampler"] = sampler
     if num_workers > 0:
         options["persistent_workers"] = True
         options["prefetch_factor"] = 2
@@ -293,6 +317,13 @@ def main() -> None:
         "--selection-metric", choices=("macro_f1", "val_loss"), default="macro_f1",
         help="Métrica de validación para seleccionar el mejor checkpoint."
     )
+    parser.add_argument(
+        "--imbalance-strategy",
+        choices=("class_weighted", "focal_loss", "weighted_sampler", "none"),
+        default="class_weighted",
+        help="Estrategia de tratamiento del desbalance para comparar experimentos."
+    )
+    parser.add_argument("--focal-gamma", type=float, default=2.0)
     args = parser.parse_args()
 
     if args.epochs < 1 or args.batch_size < 1:
@@ -303,6 +334,8 @@ def main() -> None:
         raise ValueError("La tasa de aprendizaje y patience no son válidos.")
     if args.max_train < 0 or args.max_eval < 0:
         raise ValueError("Los límites max-train y max-eval no pueden ser negativos.")
+    if args.focal_gamma < 0:
+        raise ValueError("focal-gamma debe ser mayor o igual que cero.")
 
     train_dir = args.dataset / "train"
     test_dir = args.dataset / "test"
@@ -376,10 +409,7 @@ def main() -> None:
             f"  {label:8s} train={train_count:5d} | test={test_count:5d}"
         )
 
-    train_loader = make_loader(
-        Subset(train_aug, train_indices.tolist()),
-        args.batch_size, True, device, args.num_workers,
-    )
+    train_subset = Subset(train_aug, train_indices.tolist())
     val_loader = make_loader(
         Subset(train_eval, val_indices.tolist()),
         args.batch_size, False, device, args.num_workers,
@@ -399,16 +429,37 @@ def main() -> None:
 
     class_weights = 1.0 / np.sqrt(counts)
     class_weights /= class_weights.mean()
-    weights_tensor = torch.tensor(
-        class_weights, dtype=torch.float32, device=device
+    weights_tensor = (
+        torch.tensor(class_weights, dtype=torch.float32, device=device)
+        if args.imbalance_strategy in {"class_weighted", "focal_loss"}
+        else None
     )
 
-    print("\nPesos por clase:")
-    for label, weight in zip(LABELS, class_weights):
-        print(f"  {label:8s} {weight:.3f}")
+    print(f"\nEstrategia de desbalance: {args.imbalance_strategy}")
+    if weights_tensor is not None:
+        for label, weight in zip(LABELS, class_weights):
+            print(f"  {label:8s} alpha={weight:.3f}")
+
+    train_sampler = None
+    if args.imbalance_strategy == "weighted_sampler":
+        sample_weights = 1.0 / counts[targets[train_indices]]
+        train_sampler = WeightedRandomSampler(
+            torch.as_tensor(sample_weights, dtype=torch.double),
+            num_samples=len(sample_weights),
+            replacement=True,
+        )
+    train_loader = make_loader(
+        train_subset, args.batch_size, True, device, args.num_workers,
+        sampler=train_sampler,
+    )
 
     model = EmotionCNN().to(device)
-    criterion = nn.CrossEntropyLoss(weight=weights_tensor)
+    if args.imbalance_strategy == "class_weighted":
+        criterion = nn.CrossEntropyLoss(weight=weights_tensor)
+    elif args.imbalance_strategy == "focal_loss":
+        criterion = FocalLoss(gamma=args.focal_gamma, alpha=weights_tensor)
+    else:
+        criterion = nn.CrossEntropyLoss()
 
     optimizer = torch.optim.AdamW(
         model.parameters(),
@@ -517,6 +568,8 @@ def main() -> None:
                     "lr": args.lr,
                     "patience": args.patience,
                     "selection_metric": args.selection_metric,
+                    "imbalance_strategy": args.imbalance_strategy,
+                    "focal_gamma": args.focal_gamma,
                     "dataset": str(args.dataset),
                 },
                 "history": history,
@@ -575,6 +628,8 @@ def main() -> None:
         "best_validation_macro_f1": float(best_val_macro_f1),
         "selection_metric": args.selection_metric,
         "selection_value": float(best_selection_value),
+        "imbalance_strategy": args.imbalance_strategy,
+        "focal_gamma": args.focal_gamma,
     }, final_path)
 
     # Exportación a opset 18: evita la conversión fallida a opset 12.
@@ -640,6 +695,8 @@ def main() -> None:
         "best_validation_macro_f1": float(best_val_macro_f1),
         "checkpoint_selection_metric": args.selection_metric,
         "checkpoint_selection_value": float(best_selection_value),
+        "imbalance_strategy": args.imbalance_strategy,
+        "focal_gamma": args.focal_gamma,
         "test_accuracy": float(test_accuracy),
         "test_macro_f1": float(macro_f1),
         "test_classification_report": report,
@@ -648,10 +705,10 @@ def main() -> None:
             label: int(np.sum(np.asarray(test_expected) == i))
             for i, label in enumerate(LABELS)
         },
-        "class_weights": {
-            label: float(weight)
-            for label, weight in zip(LABELS, class_weights)
-        },
+        "class_weights": (
+            {label: float(weight) for label, weight in zip(LABELS, class_weights)}
+            if weights_tensor is not None else {}
+        ),
         "history": history,
         "elapsed_seconds": round(time.time() - start_time, 2),
         "device": str(device),
@@ -697,6 +754,8 @@ def main() -> None:
                 "learning_rate": args.lr,
                 "patience": args.patience,
                 "selection_metric": args.selection_metric,
+                "imbalance_strategy": args.imbalance_strategy,
+                "focal_gamma": args.focal_gamma,
                 "device": str(device),
                 "mixed_precision": use_amp,
                 "seed": args.seed,
