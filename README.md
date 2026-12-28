@@ -11,6 +11,7 @@ Plataforma multimodelo para preparar datasets, entrenar, evaluar, optimizar, reg
 - Validación no destructiva de datasets ImageFolder.
 - Exportación ONNX y reporte de evaluación.
 - Seguimiento de hardware, recursos, experimentos y checkpoints en los módulos `core/`.
+- Ledger durable de ejecución supervisada con journal append-only, cadena SHA-256 y recuperación sin reintentos automáticos.
 
 El modo híbrido está en fase experimental y no se presenta como flujo de producción. Los modelos faciales son clasificadores de patrones visuales, no detectores fiables del estado emocional interno ni herramientas clínicas.
 
