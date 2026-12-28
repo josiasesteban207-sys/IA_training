@@ -256,12 +256,14 @@ def build_calibration_report(
         minimum_bin_samples=minimum_bin_samples,
     )
     statuses = {score_report["status"], confidence_report["status"]}
-    if "insufficient_evidence" in statuses:
+    if (
+        "score_error_signal" in statuses
+        or "overconfidence_signal" in statuses
+        or "underconfidence_signal" in statuses
+    ):
+        overall = "review_required"
+    elif "insufficient_evidence" in statuses:
         overall = "insufficient_evidence"
-    elif "score_error_signal" in statuses or "overconfidence_signal" in statuses:
-        overall = "review_required"
-    elif "underconfidence_signal" in statuses:
-        overall = "review_required"
     else:
         overall = "within_configured_tolerances"
     return {
