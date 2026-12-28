@@ -19,6 +19,9 @@ from core.llm.evaluation_history import (
     EvaluationHistoryStore, build_evaluation_quality_snapshot,
     build_evaluation_reproducibility_fingerprint, summarize_evaluation_trends,
 )
+from core.llm.evaluation_intelligence import (
+    analyze_evaluation_regressions, derive_evaluation_thresholds,
+)
 from core.llm.semantic_evaluation import (
     EvaluationCase, EvaluationResult, Evaluator, EvidenceAuditEntry,
     build_evidence_audit, compare_evaluation_reports, run_evaluation,
@@ -52,4 +55,5 @@ __all__ = [
     "verify_governance_record", "EvaluationHistoryStore",
     "build_evaluation_quality_snapshot",
     "build_evaluation_reproducibility_fingerprint", "summarize_evaluation_trends",
+    "analyze_evaluation_regressions", "derive_evaluation_thresholds",
 ]
