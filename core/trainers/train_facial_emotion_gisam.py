@@ -28,6 +28,7 @@ from torchvision import datasets, transforms
 
 from core.checkpoint_selection import is_better_checkpoint
 from core.focal_loss import FocalLoss
+from core.runtime.device import detect_device
 
 
 LABELS = (
@@ -128,25 +129,8 @@ def set_seed(seed: int) -> None:
 
 
 def choose_device(requested: str = "auto") -> torch.device:
-    """Selecciona un dispositivo disponible sin asumir que existe CUDA."""
-    if requested == "cpu":
-        return torch.device("cpu")
-    if requested == "cuda":
-        if not torch.cuda.is_available():
-            raise RuntimeError("Se solicitó CUDA, pero PyTorch no detecta una GPU CUDA.")
-        return torch.device("cuda")
-    if requested == "mps":
-        if not (hasattr(torch.backends, "mps") and torch.backends.mps.is_available()):
-            raise RuntimeError("Se solicitó MPS, pero no está disponible en este equipo.")
-        return torch.device("mps")
-    if requested != "auto":
-        raise ValueError("Dispositivo no válido. Usa auto, cpu, cuda o mps.")
-
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
+    """Use the shared hardware-aware runtime selector."""
+    return detect_device(requested)
 
 
 def make_loader(
