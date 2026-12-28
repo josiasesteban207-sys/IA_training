@@ -11,8 +11,7 @@ los artefactos actuales ni confundir accuracy con calidad equilibrada por clase.
 - Añade `f1_macro` y `f1_weighted` explícitos.
 - Añade balanced accuracy y reporte detallado por clase.
 - La política de evaluación reconoce explícitamente las métricas nuevas.
-- Una métrica desconocida produce un error de configuración, no una comparación
-  implícita.
+- Las métricas personalizadas mantienen el comportamiento previo de la política: se interpretan como métricas donde un valor mayor es mejor.
 
 ## Protocolo experimental
 
