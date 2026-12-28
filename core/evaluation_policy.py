@@ -1,238 +1,70 @@
-from dataclasses import dataclass, field
+"""Policy gate for supervised model promotion."""
 
+from dataclasses import dataclass, field
 from typing import Any
+
+
+_HIGHER_IS_BETTER = {
+    "accuracy",
+    "balanced_accuracy",
+    "precision",
+    "recall",
+    "f1",
+    "f1_macro",
+    "f1_weighted",
+    "r2",
+}
+_LOWER_IS_BETTER = {"mae", "mse", "rmse"}
 
 
 @dataclass
 class EvaluationPolicy:
-
     nombre: str
-
-    metricas_minimas: dict[str, float] = field(
-
-        default_factory=dict
-
-    )
-
-    metricas_criticas: list[str] = field(
-
-        default_factory=list
-
-    )
+    metricas_minimas: dict[str, float] = field(default_factory=dict)
+    metricas_criticas: list[str] = field(default_factory=list)
 
 
 @dataclass
 class PolicyResult:
-
     estado: str
-
     metricas_cumplidas: dict[str, bool]
-
-    recomendaciones: list[str] = field(
-
-        default_factory=list
-
-    )
+    recomendaciones: list[str] = field(default_factory=list)
 
 
 class EvaluationPolicyEngine:
+    """Reject candidates that miss any declared critical metric."""
 
-    def evaluar(
+    def evaluar(self, resultado: Any, politica: EvaluationPolicy) -> PolicyResult:
+        metrics = resultado.metricas
+        passed: dict[str, bool] = {}
+        recommendations: list[str] = []
 
-        self,
-
-        resultado: Any,
-
-        politica: EvaluationPolicy
-
-    ):
-
-        metricas = resultado.metricas
-
-        metricas_cumplidas = {}
-
-        recomendaciones = []
-
-        # =========================================
-        # EVALUAR CADA MÉTRICA
-        # =========================================
-
-        for nombre, minimo in (
-
-            politica.metricas_minimas.items()
-
-        ):
-
-            valor = metricas.get(
-
-                nombre
-
-            )
-
-            if valor is None:
-
-                metricas_cumplidas[
-
-                    nombre
-
-                ] = False
-
-                recomendaciones.append(
-
-                    f"No se encontró "
-                    f"la métrica '{nombre}'."
-
-                )
-
+        for name, threshold in politica.metricas_minimas.items():
+            value = metrics.get(name)
+            if value is None:
+                passed[name] = False
+                recommendations.append(f"No se encontró la métrica '{name}'.")
                 continue
-
-            # =====================================
-            # MÉTRICAS DONDE MAYOR ES MEJOR
-            # =====================================
-
-            if nombre in [
-
-                "accuracy",
-
-                "precision",
-
-                "recall",
-
-                "f1",
-
-                "r2"
-
-            ]:
-
-                cumple = (
-
-                    valor >= minimo
-
-                )
-
-            # =====================================
-            # MÉTRICAS DONDE MENOR ES MEJOR
-            # =====================================
-
-            elif nombre in [
-
-                "mae",
-
-                "mse",
-
-                "rmse"
-
-            ]:
-
-                cumple = (
-
-                    valor <= minimo
-
-                )
-
+            if name in _LOWER_IS_BETTER:
+                passed[name] = value <= threshold
+            elif name in _HIGHER_IS_BETTER:
+                passed[name] = value >= threshold
             else:
+                raise ValueError(f"Métrica sin dirección configurada: {name}")
 
-                cumple = (
-
-                    valor >= minimo
-
-                )
-
-            metricas_cumplidas[
-
-                nombre
-
-            ] = cumple
-
-        # =========================================
-        # ANALIZAR MÉTRICAS CRÍTICAS
-        # =========================================
-
-        metricas_criticas_fallidas = []
-
-        for metrica in (
-
-            politica.metricas_criticas
-
-        ):
-
-            if not metricas_cumplidas.get(
-
-                metrica,
-
-                False
-
-            ):
-
-                metricas_criticas_fallidas.append(
-
-                    metrica
-
-                )
-
-        # =========================================
-        # DECISIÓN
-        # =========================================
-
-        if metricas_criticas_fallidas:
-
-            estado = "rechazado"
-
-            recomendaciones.append(
-
-                "Una o más métricas críticas "
-                "no alcanzaron el objetivo."
-
+        failed_critical = [
+            name for name in politica.metricas_criticas if not passed.get(name, False)
+        ]
+        if failed_critical:
+            state = "rechazado"
+            recommendations.append(
+                "Métricas críticas fallidas: " + ", ".join(failed_critical)
             )
-
-            recomendaciones.append(
-
-                "Métricas críticas fallidas: "
-
-                + ", ".join(
-
-                    metricas_criticas_fallidas
-
-                )
-
-            )
-
-        elif all(
-
-            metricas_cumplidas.values()
-
-        ):
-
-            estado = "aprobado"
-
-            recomendaciones.append(
-
-                "El modelo cumple "
-                "con todos los objetivos."
-
-            )
-
+        elif all(passed.values()):
+            state = "aprobado"
+            recommendations.append("El modelo cumple todos los objetivos.")
         else:
+            state = "mejorar"
+            recommendations.append("El modelo cumple algunos objetivos, pero necesita mejoras.")
 
-            estado = "mejorar"
-
-            recomendaciones.append(
-
-                "El modelo cumple algunos "
-                "objetivos, pero necesita mejoras."
-
-            )
-
-        return PolicyResult(
-
-            estado=estado,
-
-            metricas_cumplidas=(
-
-                metricas_cumplidas
-
-            ),
-
-            recomendaciones=recomendaciones
-
-        )
+        return PolicyResult(state, passed, recommendations)
