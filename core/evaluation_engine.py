@@ -9,9 +9,9 @@ class EvaluationResult:
     tarea: str
     metricas: dict[str, Any] = field(default_factory=dict)
     matriz_confusion: Any | None = None
-    reporte_por_clase: dict[str, Any] = field(default_factory=dict)
     aprobado: bool = False
     recomendaciones: list[str] = field(default_factory=list)
+    reporte_por_clase: dict[str, Any] = field(default_factory=dict)
 
 
 class EvaluationEngine:
@@ -75,7 +75,7 @@ class EvaluationEngine:
             "balanced_accuracy": float(balanced_accuracy),
             "precision": float(precision_weighted),
             "recall": float(recall_weighted),
-            "f1": float(f1_weighted),  # Backwards-compatible weighted F1.
+            "f1": float(f1_weighted),
             "f1_weighted": float(f1_weighted),
             "f1_macro": float(f1_macro),
         }
@@ -108,9 +108,9 @@ class EvaluationEngine:
             tarea="clasificacion",
             metricas=metrics,
             matriz_confusion=matrix,
-            reporte_por_clase=report,
             aprobado=approved,
             recomendaciones=recommendations,
+            reporte_por_clase=report,
         )
 
     def evaluar_regresion(self, y_real, y_pred, objetivo_r2: float = 0.80):
