@@ -20,6 +20,7 @@ class TrainingRequest:
     predicted_peak_vram_bytes: int | None = None
     predicted_peak_ram_bytes: int | None = None
     measured_steps_per_second: float | None = None
+    calibration_samples: int = 0
     pilot_seconds: float | None = None
     pilot_steps: int | None = None
     safety_factor: float = 1.25
