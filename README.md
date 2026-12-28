@@ -1,0 +1,137 @@
+# AI_TRAINER
+
+Plataforma local para preparar datasets, entrenar modelos de Machine Learning y Deep Learning, evaluar resultados y exportar modelos. Incluye un flujo especializado FER-2013 para GISAM. Consulta `PROJECT_STATUS.md` para ver el estado del proyecto y `MODEL_CARD.md` para comparar los modelos y revisar sus limitaciones.
+
+## Estado y alcance
+
+- ML tabular con scikit-learn.
+- Deep Learning con PyTorch y selección automática de CPU/CUDA.
+- Entrenador FER-2013 de siete clases para GISAM.
+- Validación no destructiva de datasets ImageFolder.
+- Exportación ONNX y reporte de evaluación.
+- Seguimiento de hardware, recursos, experimentos y checkpoints en los módulos `core/`.
+
+El modo híbrido está en fase experimental y no se presenta como flujo de producción. Los modelos faciales son clasificadores de patrones visuales, no detectores fiables del estado emocional interno ni herramientas clínicas.
+
+## 1. Preparar el entorno
+
+En PowerShell, desde la raíz del proyecto:
+
+```powershell
+uv python install 3.12
+uv venv --python 3.12 .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+uv pip install --python .venv\\Scripts\\python.exe torch torchvision --index-url https://download.pytorch.org/whl/cu132
+uv pip install --python .venv\\Scripts\\python.exe -r requirements.txt
+```
+
+El comando usa wheels CUDA 13.2. Si tu controlador requiere otra variante, selecciona la combinación compatible en https://pytorch.org/get-started/locally/. Después verifica:
+
+```powershell
+python -c "import torch; print(torch.__version__); print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
+```
+
+Si CUDA devuelve `False`, el programa puede funcionar en CPU, pero el entrenamiento será más lento.
+
+## 2. Dataset FER-2013
+
+El entrenador utiliza el formato de carpetas `ImageFolder`, no el CSV original. La estructura esperada es:
+
+```text
+dataset/
+  train/
+    angry/ disgust/ fear/ happy/ sad/ surprise/ neutral/
+  test/
+    angry/ disgust/ fear/ happy/ sad/ surprise/ neutral/
+```
+
+Cada clase debe contener imágenes. El flujo especializado utiliza imágenes en escala de grises de 48×48 y conserva el orden de etiquetas:
+
+`angry, disgust, fear, happy, sad, surprise, neutral`.
+
+El valor predeterminado busca el dataset descargado por KaggleHub en su caché. Si no lo tienes, instala `kagglehub` (incluido en requirements) y ejecuta:
+
+```powershell
+python -c "import kagglehub; print(kagglehub.dataset_download('msambare/fer2013'))"
+```
+
+Copia la ruta que devuelve como argumento `--dataset` si no coincide con la ruta predeterminada.
+
+Antes de entrenar, valida el dataset:
+
+```powershell
+python app.py
+# Opción 2
+```
+
+También puedes validar desde código con `DatasetValidator().validar(ruta)`.
+
+## 3. Entrenamiento GISAM
+
+```powershell
+python train_facial_emotion.py --epochs 30 --batch-size 64 --num-workers 2 --device auto
+```
+
+Ejemplo indicando ruta y GPU:
+
+```powershell
+python train_facial_emotion.py --dataset "C:\ruta\fer2013" --epochs 30 --batch-size 64 --num-workers 2 --device cuda
+```
+
+Prueba corta de funcionamiento (no sirve para medir calidad final):
+
+```powershell
+python train_facial_emotion.py --epochs 1 --max-train 256 --max-eval 128 --batch-size 16
+```
+
+No uses los límites `--max-train` ni `--max-eval` en un entrenamiento real.
+
+Si ya existe un checkpoint y solo necesitas recalcular métricas y validar ONNX sin volver a entrenar:
+
+```powershell
+python finalize_facial_emotion.py --output models_mejorado --device cuda
+```
+
+## 4. Salidas
+
+El directorio indicado por `--output` (por defecto `models_mejorado/`) recibe:
+
+- `face_emotion_best.pth`: checkpoint de mejor pérdida de validación.
+- `face_emotion_final.pth`: pesos seleccionados y evaluados en test.
+- `face_emotion.onnx`: modelo exportado, entrada `[N,1,48,48]`, salida de siete logits.
+- `training_report.json`: historial, accuracy, macro-F1, métricas por clase y matriz de confusión.
+
+El preprocesamiento esperado es grayscale, resize 48×48 y valores float32 en [0,1]. GISAM debe aplicar softmax a los logits. Verifica esta interfaz antes de integrar un modelo nuevo.
+
+## 5. Ejecutar la aplicación y las pruebas
+
+```powershell
+python app.py
+python -m pytest -q
+
+# Atajos PowerShell (sin cambiar la política global)
+powershell -NoProfile -ExecutionPolicy Bypass -File ./run.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File ./run_tests.ps1
+```
+
+El menú permite entrenar, descargar FER-2013, validar el dataset, investigar, ejecutar pruebas y consultar el historial. Los experimentos quedan registrados en `runs/experiments.jsonl`.
+
+## 6. Calidad y limitaciones conocidas
+
+El informe del modelo FER-2013 que ya existe en `core/trainers/models/` registra una línea base de **59.68% de accuracy** y **0.4989 de macro-F1** en test. La clase `disgust` tuvo un F1 aproximado de 0.035, por lo que el resultado no debe tratarse como un modelo final de producción. Se conservan los artefactos existentes y no se sustituyen automáticamente.
+
+- No se incluye un dataset FER-2013 por su tamaño, licencia y origen externo.
+- Los pesos que ya existan son artefactos previos, no prueba de que el entorno actual esté listo para reentrenar.
+- No se debe reemplazar el modelo usado por GISAM sin comparar accuracy, macro-F1, métricas por clase y compatibilidad ONNX.
+- FER-2013 presenta desbalance entre clases y limitaciones de diversidad. Una accuracy global alta puede ocultar un rendimiento pobre en clases minoritarias.
+- La expresión facial no demuestra cómo se siente una persona. No uses la salida para diagnosticar, etiquetar o tomar decisiones importantes sobre usuarios.
+- No subas imágenes personales ni datos sensibles a servicios externos sin consentimiento y una base legítima.
+
+## 7. Diagnóstico rápido
+
+```powershell
+python -c "import torch, torchvision, onnx, onnxruntime; print('torch',torch.__version__,'torchvision',torchvision.__version__,'onnx',onnx.__version__,'ort',onnxruntime.__version__,'cuda',torch.cuda.is_available())"
+```
+
+Si PyTorch y torchvision no son compatibles, reinstala ambos siguiendo el selector oficial de PyTorch. Para CUDA, no instales una build CPU por accidente.

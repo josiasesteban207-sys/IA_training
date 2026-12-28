@@ -1,0 +1,23 @@
+# Python
+.env
+.env.*
+!.env.example
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Datasets and generated artifacts (keep local)
+dataset/**
+!dataset/.gitkeep
+/models_mejorado/
+data/*.db
+logs/
+runs/
+*.log
+models/*.pth
+models/*.onnx
+models/*.pkl
+models/training_report.json
+models/checkpoints/
