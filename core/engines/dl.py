@@ -15,6 +15,8 @@ import time
 from pathlib import Path
 
 from core.planning.training_estimator import TrainingRequest as ForecastRequest, estimate_training
+from core.datasets.provenance import build_dataset_manifest, save_dataset_manifest
+from core.runtime.reproducibility import apply_reproducibility, environment_fingerprint
 from core.planning.calibration import CalibrationRecord, CalibrationSignature, CalibrationStore
 from core.planning.resource_analyzer import analyze_resource_usage
 from core.telemetry.resources import ResourceMonitor
@@ -279,10 +281,27 @@ class PyTorchDLEngine:
 
         samples, class_names = _collect_samples(dataset_dir)
         seed = int(config.get("seed", 42))
-        random.seed(seed)
-        torch.manual_seed(seed)
-        if torch.cuda.is_available():
-            torch.cuda.manual_seed_all(seed)
+        reproducibility = apply_reproducibility(
+            seed, deterministic_algorithms=bool(config.get("deterministic_algorithms", False))
+        )
+        environment = environment_fingerprint()
+        dataset_provenance = None
+        if bool(config.get("record_dataset_manifest", False)) or config.get("dataset_manifest_path"):
+            manifest = build_dataset_manifest(dataset_dir)
+            manifest_path = config.get("dataset_manifest_path")
+            if manifest_path:
+                saved_manifest = save_dataset_manifest(
+                    manifest, manifest_path,
+                    overwrite=bool(config.get("overwrite_dataset_manifest", False)),
+                )
+            else:
+                saved_manifest = None
+            dataset_provenance = {
+                "dataset_id": manifest["dataset_id"],
+                "file_count": manifest["file_count"],
+                "total_bytes": manifest["total_bytes"],
+                "manifest_path": str(saved_manifest) if saved_manifest else None,
+            }
 
         train_samples, validation_samples = _split_samples(
             samples, class_names, float(config.get("validation_split", 0.2)), seed
@@ -414,6 +433,9 @@ class PyTorchDLEngine:
                     "experiment_id": request.experiment_id,
                     "metrics": metrics,
                     "best_epoch": best_epoch,
+                    "reproducibility": reproducibility,
+                    "environment": environment,
+                    "dataset_provenance": dataset_provenance,
                 },
                 temporary_path,
             )
@@ -440,7 +462,7 @@ class PyTorchDLEngine:
                 model_family="dl",
                 summary={**resource_summary, "training_elapsed_seconds": training_elapsed, "steps_per_second": measured_steps_per_second, "storage_consumption_delta_bytes": telemetry_analysis.get("storage_consumption_delta_bytes"), "analysis": telemetry_analysis},
             )
-        except OSError as error:
+        except (OSError, ValueError, TypeError) as error:
             telemetry_warnings.append(f"No se pudo guardar la telemetría de recursos: {error}")
         try:
             calibration_store.append(CalibrationRecord.create(
@@ -450,7 +472,7 @@ class PyTorchDLEngine:
                 elapsed_seconds=training_elapsed,
                 peak_vram_bytes=peak_memory,
             ))
-        except OSError as error:
+        except (OSError, ValueError, TypeError) as error:
             telemetry_warnings.append(f"No se pudo guardar la calibración local: {error}")
         telemetry_warning = "; ".join(telemetry_warnings) or None
         return TrainingResult(
@@ -470,6 +492,9 @@ class PyTorchDLEngine:
                 "train_samples": len(train_samples),
                 "validation_samples": len(validation_samples),
                 "class_names": class_names,
+                "reproducibility": reproducibility,
+                "environment": environment,
+                "dataset_provenance": dataset_provenance,
                 "cuda_memory": memory,
                 "cuda_peak_allocated_bytes": peak_memory,
                 "resource_preflight": preflight,
