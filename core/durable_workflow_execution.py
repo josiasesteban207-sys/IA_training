@@ -42,6 +42,12 @@ class WorkflowRecoveryReport:
     automatic_resume: bool = False
 
 
+def _ensure_journal_file(journal: DurableExecutionLedger) -> None:
+    """Allow a brand-new, empty journal to pass replay verification."""
+    if not journal.path.exists():
+        journal.path.touch()
+
+
 class _JournaledAdapter:
     """Adapter decorator that brackets each external call with durable events."""
 
@@ -118,6 +124,7 @@ def execute_durable_workflow(
     if execution_ledger is not None and not isinstance(execution_ledger, ExecutionLedger):
         raise TypeError("execution_ledger debe ser ExecutionLedger o None.")
 
+    _ensure_journal_file(journal)
     journal.verify()
     consumed = {
         event.payload.get("idempotency_key")
@@ -161,6 +168,7 @@ def inspect_durable_workflow_recovery(
     if not isinstance(journal, DurableExecutionLedger):
         raise TypeError("journal debe ser DurableExecutionLedger.")
 
+    _ensure_journal_file(journal)
     journal.verify()
     recovered = journal.recover()
     by_key: dict[str, RecoveryItem] = {
