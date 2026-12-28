@@ -83,3 +83,36 @@ def test_ml_engine_does_not_overwrite_existing_artifact(tmp_path):
 
     with pytest.raises(FileExistsError, match="ya existe"):
         engine.train(_request(dataset, artifacts))
+
+
+
+def test_ml_engine_supports_regression_metrics(tmp_path):
+    dataset = tmp_path / "regression.csv"
+    with dataset.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["input", "target"])
+        for index in range(50):
+            writer.writerow([index, 3.5 * index + 2.0])
+
+    request = TrainingRequest(
+        "regression-smoke-001",
+        "ml",
+        config={
+            "task": "regression",
+            "estimator": "ridge",
+            "dataset_path": str(dataset),
+            "target_column": "target",
+            "artifact_dir": str(tmp_path / "regression-models"),
+            "random_state": 11,
+        },
+        approved=True,
+    )
+    registry = TrainingEngineRegistry()
+    registry.register(SklearnMLEngine())
+
+    result = registry.run(request)
+
+    assert result.status == "completed"
+    assert set(result.metrics) == {"mae", "rmse", "r2"}
+    assert result.metrics["rmse"] >= 0
+    assert result.artifacts[0].endswith("regression-smoke-001.joblib")
