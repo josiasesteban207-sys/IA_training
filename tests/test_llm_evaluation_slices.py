@@ -28,7 +28,7 @@ def test_detects_clear_group_disparity_with_adjusted_interval():
     assert quality["confidence_interval"]["lower"] == pytest.approx(0.55)
     assert quality["confidence_interval"]["familywise_adjustment"] == "bonferroni"
     assert quality["confidence_interval"]["familywise_confidence_level"] == pytest.approx(0.95)
-    assert quality["confidence_interval"]["level"] == pytest.approx(0.975)
+    assert quality["confidence_interval"]["level"] == pytest.approx(0.95)
     assert report["causation_established"] is False
     assert report["automated_decision"] is False
 
@@ -74,6 +74,7 @@ def test_supports_multiple_dimensions_and_adjusts_for_all_comparisons():
     assert set(report["dimensions"]) == {"quality", "grounding"}
     assert report["dimensions"]["quality"]["pairwise_comparison_count"] == 3
     assert report["dimensions"]["quality"]["confidence_interval"]["comparisons"] == 6
+    assert report["dimensions"]["quality"]["confidence_interval"]["level"] == pytest.approx(1 - 0.05 / 6)
 
 
 def test_bootstrap_is_reproducible_for_same_seed():
