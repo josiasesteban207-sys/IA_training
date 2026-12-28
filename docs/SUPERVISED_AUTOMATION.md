@@ -49,10 +49,10 @@ approval = record_human_approval(
 - No existe aprobación automática ni autoaprobación del solicitante.
 - La aprobación queda ligada al hash del plan y vence en un máximo de siete días.
 - La política se vuelve a comprobar inmediatamente antes de ejecutar.
-- La clave de idempotencia evita duplicados dentro del ledger del proceso.
+- Las claves de idempotencia de ejecución y rollback se controlan dentro del ledger del proceso; un rollback exitoso no puede repetirse con la misma clave.
 - El ledger incluido es en memoria. Producción requiere almacenamiento transaccional y control de concurrencia compartido.
 - El adaptador debe imponer el límite real de tiempo. La comprobación posterior de duración detecta un exceso reportado, pero no interrumpe por sí misma un proceso bloqueado.
-- El rollback es una solicitud al adaptador, no una garantía de reversión.
+- El rollback exige un registro exitoso, reversible y correspondiente al plan y política; es una solicitud al adaptador, no una garantía de reversión.
 - Las acciones no están conectadas a promoción ni despliegue automático. Toda operación sensible debe mantener aprobación humana externa.
 
 Los registros contienen identificadores, códigos y referencias de salida, no prompts ni contenido de datasets.
