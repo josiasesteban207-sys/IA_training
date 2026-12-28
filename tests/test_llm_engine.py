@@ -47,7 +47,7 @@ def test_llm_engine_rejects_remote_execution(tmp_path):
     request = _request(tmp_path)
     remote = TrainingRequest(
         experiment_id=request.experiment_id, model_family="llm",
-        config=request.config, target=ExecutionTarget(mode="remote", remote_profile="test-runner"), approved=True,
+        config=request.config, target=ExecutionTarget(mode="remote"), approved=True,
         data_transfer_authorized=True,
     )
     with pytest.raises(NotImplementedError):
@@ -62,3 +62,51 @@ def test_llm_engine_requires_approval_before_training(tmp_path):
     )
     with pytest.raises(PermissionError):
         LocalLLMSFTEngine().train(unapproved)
+
+
+import json
+
+import pytest
+
+from core.llm.sft_dataset import build_sft_examples, make_causal_lm_collator
+
+
+class FakeTokenizer:
+    chat_template = "fake-template"
+    pad_token_id = 0
+    eos_token_id = 2
+    def apply_chat_template(self, messages, *, tokenize, add_generation_prompt):
+        assert tokenize is True
+        assert add_generation_prompt is False
+        return [1, 2, 3] if messages[0]["role"] == "user" else [4, 5]
+
+
+def test_sft_dataset_renders_local_chat_template_to_token_ids(tmp_path):
+    path = tmp_path / "chat.jsonl"
+    path.write_text(json.dumps({"messages": [
+        {"role": "user", "content": "Hola"},
+        {"role": "assistant", "content": "Buenas"},
+    ]}) + "\n", encoding="utf-8")
+    examples = build_sft_examples(path, FakeTokenizer(), max_length=16)
+    assert examples == [{"input_ids": [1, 2, 3], "attention_mask": [1, 1, 1]}]
+
+
+def test_sft_dataset_requires_chat_template(tmp_path):
+    path = tmp_path / "chat.jsonl"
+    path.write_text(json.dumps({"messages": [
+        {"role": "user", "content": "Hola"},
+        {"role": "assistant", "content": "Buenas"},
+    ]}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="chat_template"):
+        build_sft_examples(path, object())
+
+
+def test_causal_lm_collator_masks_padding_tokens():
+    torch = pytest.importorskip("torch")
+    batch = make_causal_lm_collator(FakeTokenizer())([
+        {"input_ids": [1, 2, 3], "attention_mask": [1, 1, 1]},
+        {"input_ids": [4, 5], "attention_mask": [1, 1]},
+    ])
+    assert batch["input_ids"].tolist() == [[1, 2, 3], [4, 5, 0]]
+    assert batch["labels"].tolist() == [[1, 2, 3], [4, 5, -100]]
+    assert batch["attention_mask"].tolist() == [[1, 1, 1], [1, 1, 0]]
