@@ -58,6 +58,13 @@ class SklearnMLEngine:
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", experiment_id):
             raise ValueError("experiment_id contiene caracteres no permitidos.")
 
+        artifact_path = Path(artifact_dir).expanduser() / f"{experiment_id}.joblib"
+        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
+            raise FileExistsError(
+                f"El artefacto ya existe: {artifact_path}. "
+                "Usa otro experiment_id o autoriza overwrite_artifact."
+            )
+
         self._load_csv(Path(dataset_path).expanduser(), target_column, task)
 
     @staticmethod
@@ -132,6 +139,12 @@ class SklearnMLEngine:
         estimator_name = str(config["estimator"])
         dataset_path = Path(str(config["dataset_path"])).expanduser()
         artifact_dir = Path(str(config["artifact_dir"])).expanduser()
+        artifact_path = artifact_dir / f"{request.experiment_id}.joblib"
+        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
+            raise FileExistsError(
+                f"El artefacto ya existe: {artifact_path}. "
+                "Usa otro experiment_id o autoriza overwrite_artifact."
+            )
         x, y, feature_columns = self._load_csv(
             dataset_path, str(config["target_column"]), task
         )
@@ -201,12 +214,6 @@ class SklearnMLEngine:
             }
 
         artifact_dir.mkdir(parents=True, exist_ok=True)
-        artifact_path = artifact_dir / f"{request.experiment_id}.joblib"
-        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
-            raise FileExistsError(
-                f"El artefacto ya existe: {artifact_path}. "
-                "Usa otro experiment_id o autoriza overwrite_artifact."
-            )
         joblib.dump(
             {
                 "model": model,
