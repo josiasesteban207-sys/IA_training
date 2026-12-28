@@ -104,7 +104,9 @@ def test_distribution_comparison_preserves_signal_with_insufficient_sample():
         reference, current, minimum_cases=30, bin_count=5,
     )
     assert report["sample_adequate"] is False
-    assert report["status"] == "distribution_shift"
+    assert report["status"] == "insufficient_evidence"
+    assert report["shift_detected"] is True
+    assert report["signal_status"] == "distribution_shift"
     assert report["shifted_dimensions"] == ["quality"]
 
 
@@ -115,6 +117,8 @@ def test_consolidated_report_prioritizes_current_signal_with_insufficient_sample
         minimum_cases=30, bin_count=5,
     )
     assert report["distribution_comparison"]["sample_adequate"] is False
+    assert report["distribution_comparison"]["status"] == "insufficient_evidence"
+    assert report["distribution_comparison"]["shift_detected"] is True
     assert report["overall_status"] == "review_required"
 
 
@@ -173,6 +177,8 @@ def test_temporal_analysis_keeps_insufficient_evidence_visible():
     ]
     report = analyze_temporal_score_drift(windows, minimum_cases=10)
     assert report["status"] == "insufficient_evidence"
+    assert report["shift_detected"] is True
+    assert report["comparisons"][0]["sample_adequate"] is False
 
 
 def test_temporal_analysis_rejects_duplicate_window_ids_and_bad_count():
@@ -218,7 +224,9 @@ def test_consolidated_report_prioritizes_temporal_signal_over_insufficient_curre
         temporal_windows=windows, minimum_cases=30, bin_count=5,
     )
     assert report["distribution_comparison"]["status"] == "insufficient_evidence"
+    assert report["distribution_comparison"]["shift_detected"] is True
     assert report["temporal_analysis"]["status"] == "persistent_distribution_shift"
+    assert report["temporal_analysis"]["shift_detected"] is True
     assert report["overall_status"] == "review_required"
 
 
