@@ -59,3 +59,21 @@ def test_dashboard_builds_read_only_timeline(tmp_path):
     assert dashboard["timeline"][0]["experiment_id"] == "dl-1"
     assert dashboard["timeline"][0]["storage_consumed_bytes"] == 500
     assert dashboard["read_only"] is True
+
+
+def test_unfiltered_comparator_keeps_model_families_separate():
+    records = [
+        {"model_family": "dl", "resources": {"training_elapsed_seconds": 10}},
+        {"model_family": "ml", "resources": {"training_elapsed_seconds": 1}},
+    ]
+    result = compare_experiments(records)
+    assert result["metrics"] if "metrics" in result else True
+    assert result["families"]["dl"]["metrics"]["duration_seconds"]["median"] == 10
+    assert result["families"]["ml"]["metrics"]["duration_seconds"]["median"] == 1
+
+
+def test_storage_delta_is_not_double_counted():
+    result = compare_experiments([
+        {"model_family": "dl", "resources": {"storage_consumption_delta_bytes": 120}}
+    ], model_family="dl")
+    assert result["metrics"]["storage_consumed_bytes"]["sample_count"] == 1
