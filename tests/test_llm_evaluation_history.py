@@ -145,3 +145,22 @@ def test_trend_summary_rejects_different_case_sets(tmp_path):
 
     with pytest.raises(ValueError, match="mismos casos"):
         summarize_evaluation_trends(store.records())
+
+
+
+def test_history_rejects_uncontrolled_case_ids(tmp_path):
+    report = _report()
+    report["results"][0]["case_id"] = "private prompt text"
+    store = EvaluationHistoryStore(tmp_path / "history.jsonl")
+
+    with pytest.raises(ValueError, match="identificador controlado"):
+        store.append(report)
+
+
+def test_history_rejects_wrong_report_schema(tmp_path):
+    report = _report()
+    report["schema"] = "unknown_schema"
+    store = EvaluationHistoryStore(tmp_path / "history.jsonl")
+
+    with pytest.raises(ValueError, match="schema"):
+        store.append(report)
