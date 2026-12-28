@@ -8,6 +8,13 @@ from core.llm.sft_report import summarize_sft_examples
 from core.llm.adapters import attach_lora_adapter
 from core.llm.resource_planner import build_llm_resource_plan
 from core.llm.budget import enforce_llm_resource_limits
+from core.llm.benchmark import (
+    bootstrap_paired_delta, compare_benchmark_outputs,
+    compare_benchmark_outputs_with_confidence,
+)
+from core.llm.benchmark_dataset import inspect_benchmark_jsonl
+from core.llm.benchmark_report import save_benchmark_report
+from core.llm.evaluation import tokenize_text
 from core.llm.compatibility import (
     build_model_fingerprint, inspect_lora_adapter, save_model_fingerprint, validate_adapter_base_compatibility,
     validate_model_tokenizer_compatibility,
@@ -21,4 +28,7 @@ __all__ = [
     "build_model_fingerprint", "inspect_lora_adapter", "save_model_fingerprint",
     "validate_adapter_base_compatibility",
     "validate_model_tokenizer_compatibility",
+    "inspect_benchmark_jsonl", "compare_benchmark_outputs",
+    "bootstrap_paired_delta", "compare_benchmark_outputs_with_confidence",
+    "save_benchmark_report", "tokenize_text",
 ]
