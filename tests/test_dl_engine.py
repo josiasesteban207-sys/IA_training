@@ -51,6 +51,9 @@ def test_dl_engine_trains_cpu_and_saves_checkpoint(tmp_path):
     assert set(result.metrics) == {"val_loss", "accuracy", "f1_macro"}
     assert result.metadata["framework"] == "pytorch"
     assert result.metadata["device"] == "cpu"
+    assert result.metadata["resource_telemetry"]["sample_count"] >= 2
+    assert result.metadata["resource_analysis"]["automated_changes"] is False
+    assert (tmp_path / "models" / "telemetry" / "resource_runs.jsonl").is_file()
     assert (tmp_path / "models" / "dl-smoke-001.pt").is_file()
 
 
