@@ -27,6 +27,6 @@ def test_invalid_request_is_rejected():
 
 def test_report_contains_chart_ready_data():
     forecast = estimate_training(TrainingRequest(samples=100, epochs=1, batch_size=10, measured_steps_per_second=2))
-    report = build_forecast_report(forecast, {"gpu": [{"total_bytes": 1000, "free_bytes": 400}], "ram_total_bytes": 2000, "ram_used_bytes": 500}, {"free_bytes": 9000})
+    report = build_forecast_report(forecast, {"gpu": [{"total_bytes": 1000, "free_bytes": 400}], "ram_total_bytes": 2000, "ram_used_bytes": 500}, {"total_bytes": 12000, "used_bytes": 3000, "free_bytes": 9000})
     assert len(report["charts"]["resource_usage"]) == 3
     assert len(report["charts"]["duration_scenarios"]) == 3
