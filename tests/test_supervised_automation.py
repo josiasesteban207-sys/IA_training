@@ -168,17 +168,27 @@ def test_failed_execution_is_recorded_but_not_marked_completed():
     assert len(ledger.records) == 1
 
 
-def test_rollback_requires_policy_and_adapter_support():
-    selected_policy, plan, _ = plan_and_approval()
-    adapter = FakeAdapter()
+def test_rollback_requires_successful_reversible_execution_record():
+    selected_policy, plan, approval = plan_and_approval()
+    adapter, ledger = FakeAdapter(), ExecutionLedger()
+    record = execute_approved_plan(
+        plan, selected_policy, approval, adapter, ledger, now=NOW,
+    )
     assert rollback_execution(
-        plan, selected_policy, adapter, idempotency_key="idem-rollback"
+        plan, selected_policy, adapter, record,
+        idempotency_key="idem-rollback",
     ) is True
     assert len(adapter.rollbacks) == 1
     with pytest.raises(PermissionError):
         rollback_execution(
-            plan, policy(allow_rollback=False), adapter,
+            plan, policy(allow_rollback=False), adapter, record,
             idempotency_key="idem-rollback",
+        )
+    invalid = dict(record, rollback_available=False)
+    with pytest.raises(PermissionError):
+        rollback_execution(
+            plan, selected_policy, adapter, invalid,
+            idempotency_key="idem-rollback-2",
         )
 
 
