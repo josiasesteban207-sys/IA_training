@@ -175,3 +175,14 @@ Estas cinco etapas agregan trazabilidad y controles de calidad. No equivalen a u
 18. **Evaluación textual inicial:** `evaluate_text_pairs` calcula coincidencia exacta y F1 léxico por tokens sobre predicciones y referencias alineadas. No mide comprensión ni calidad semántica; los resultados requieren revisión humana.
 
 Estas etapas forman la base de datos, inspección, planificación y evaluación para LLM. **Todavía no existe un motor de fine-tuning LLM**: faltan la carga controlada de arquitectura/pesos, integración de PEFT/LoRA, bucle de entrenamiento, checkpoints, evaluación con benchmark y pruebas en GPU. El motor no debe declararse disponible hasta completar y validar esos componentes.
+
+
+## LLM SFT local: etapas 19 a 23
+
+19. **Carga causal local:** `load_local_causal_lm` carga arquitecturas decoder-only desde un directorio elegido, con `local_files_only=True` y `trust_remote_code=False`. La primera versión admite CPU y CUDA; no activa MPS, descarga pesos ni ejecuta código del repositorio del modelo.
+20. **Preparación conversacional:** `build_sft_examples` renderiza conversaciones mediante el `chat_template` del tokenizador y produce secuencias de IDs. El collator rellena lotes y excluye el padding de la pérdida con `-100`.
+21. **Adaptadores PEFT:** `attach_lora_adapter` conecta LoRA y exige que el usuario enumere los módulos objetivo. PEFT es dependencia opcional y no se infieren nombres de módulos automáticamente.
+22. **Motor SFT supervisado:** `LocalLLMSFTEngine` conecta modelo, tokenizador, dataset, LoRA y Transformers Trainer. Se registra en el contrato común como familia `llm`; requiere aprobación, destino local y rutas explícitas. Los destinos remotos se rechazan.
+23. **Artefacto de adaptador:** al terminar, guarda el adaptador LoRA y el tokenizador en un directorio nuevo mediante una etapa temporal y un movimiento final. No sobrescribe destinos existentes. Los checkpoints intermedios de Trainer están desactivados en esta versión; todavía no hay reanudación de entrenamiento.
+
+**Limitaciones importantes de esta primera versión SFT:** la pérdida se calcula sobre toda la conversación y solo se enmascara el padding, no se separan los tokens de usuario de los del asistente. La preparación del dataset se realiza en memoria. No hay QLoRA/4-bit, cuantización, evaluación automática de benchmark, recuperación desde checkpoint ni estimación de VRAM específica para LLM. El motor requiere `torch`, `transformers`, `accelerate` y `peft` instalados por el usuario; no los instala ni descarga modelos. Antes de entrenar modelos grandes, debe realizarse un piloto pequeño y revisar el consumo real de RAM/VRAM. Las pruebas de esta etapa validan contratos, preparación de datos y seguridad; no sustituyen una ejecución real con un modelo compatible.
