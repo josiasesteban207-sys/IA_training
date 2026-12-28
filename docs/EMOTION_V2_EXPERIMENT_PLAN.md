@@ -8,6 +8,7 @@ los artefactos actuales ni confundir accuracy con calidad equilibrada por clase.
 ## Cambios de esta rama
 
 - El motor de evaluación conserva `f1` como F1 ponderado por compatibilidad.
+- `EvaluationResult.aprobado` también conserva su criterio histórico de F1 ponderado; las decisiones de promoción equilibrada se hacen explícitamente con `EvaluationPolicyEngine` y `f1_macro`.
 - Añade `f1_macro` y `f1_weighted` explícitos.
 - Añade balanced accuracy y reporte detallado por clase.
 - La política de evaluación reconoce explícitamente las métricas nuevas.
