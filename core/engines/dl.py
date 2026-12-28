@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from core.planning.training_estimator import TrainingRequest as ForecastRequest, estimate_training
+from core.planning.calibration import CalibrationRecord, CalibrationSignature, CalibrationStore
 
 from core.engines.contracts import TrainingRequest, TrainingResult
 from core.runtime.device import detect_device
@@ -103,13 +104,14 @@ def _parameter_count(num_classes: int) -> int:
     )
 
 
-def _resource_preflight(artifact_path: Path, samples, config):
+def _resource_preflight(artifact_path: Path, samples, config, signature: CalibrationSignature, calibration_store: CalibrationStore):
     """Build a conservative storage forecast without guessing RAM or VRAM."""
     dataset_bytes = sum(path.stat().st_size for path, _ in samples)
     epochs = int(config.get("epochs", 5))
     batch_size = int(config.get("batch_size", 16))
     parameter_bytes = _parameter_count(len({label for _, label in samples})) * 4
     checkpoint_bytes = parameter_bytes + 1024 * 1024
+    measured_throughput, calibration_count = calibration_store.median_throughput(signature)
     forecast = estimate_training(
         ForecastRequest(
             samples=len(samples),
@@ -118,6 +120,8 @@ def _resource_preflight(artifact_path: Path, samples, config):
             dataset_bytes=dataset_bytes,
             checkpoint_bytes=checkpoint_bytes,
             checkpoint_count=1,
+            measured_steps_per_second=measured_throughput,
+            calibration_samples=calibration_count,
             safety_factor=1.25,
         )
     )
@@ -140,8 +144,12 @@ def _resource_preflight(artifact_path: Path, samples, config):
         "estimated_checkpoint_bytes": checkpoint_bytes,
         "required_free_bytes_with_margin": required_bytes,
         "available_free_bytes_at_preflight": disk.free,
-        "estimated_duration_seconds": None,
-        "duration_calibrated": False,
+        "estimated_duration_seconds": forecast.estimated_seconds,
+        "optimistic_duration_seconds": forecast.optimistic_seconds,
+        "conservative_duration_seconds": forecast.conservative_seconds,
+        "duration_calibrated": forecast.time_calibrated,
+        "calibration_samples": calibration_count,
+        "calibration_confidence": forecast.confidence,
         "predicted_peak_ram_bytes": None,
         "predicted_peak_vram_bytes": None,
         "assumptions": list(forecast.assumptions) + [
@@ -225,8 +233,22 @@ class PyTorchDLEngine:
             raise ValueError("validation_split debe estar entre 0.05 y 0.5.")
 
         device = detect_device(request.target.device)
-        resolve_precision(device, config.get("precision", "auto"))
-        _resource_preflight(artifact_path, samples, config)
+        runtime = resolve_precision(device, config.get("precision", "auto"))
+        signature = CalibrationSignature(
+            family="dl",
+            architecture="baseline_cnn_v1",
+            device=str(device),
+            precision=runtime.precision,
+            image_size=int(config.get("image_size", 64)),
+            batch_size=int(config.get("batch_size", 16)),
+            num_workers=int(config.get("num_workers", 0)),
+        )
+        calibration_path = Path(str(config.get(
+            "calibration_path", Path(artifact_dir).expanduser() / "telemetry" / "dl_calibration.jsonl"
+        ))).expanduser()
+        _resource_preflight(
+            artifact_path, samples, config, signature, CalibrationStore(calibration_path)
+        )
 
     def train(self, request: TrainingRequest) -> TrainingResult:
         import torch
@@ -243,7 +265,6 @@ class PyTorchDLEngine:
             raise FileExistsError(f"El artefacto ya existe: {artifact_path}.")
 
         samples, class_names = _collect_samples(dataset_dir)
-        preflight = _resource_preflight(dataset_dir, artifact_path, samples, config)
         seed = int(config.get("seed", 42))
         random.seed(seed)
         torch.manual_seed(seed)
@@ -273,6 +294,22 @@ class PyTorchDLEngine:
 
         device = detect_device(request.target.device)
         runtime = resolve_precision(device, config.get("precision", "auto"))
+        signature = CalibrationSignature(
+            family="dl",
+            architecture="baseline_cnn_v1",
+            device=str(device),
+            precision=runtime.precision,
+            image_size=image_size,
+            batch_size=batch_size,
+            num_workers=workers,
+        )
+        calibration_path = Path(str(config.get(
+            "calibration_path", artifact_dir / "telemetry" / "dl_calibration.jsonl"
+        ))).expanduser()
+        calibration_store = CalibrationStore(calibration_path)
+        preflight = _resource_preflight(
+            artifact_path, samples, config, signature, calibration_store
+        )
         model = _build_model(len(class_names)).to(device)
         optimizer = torch.optim.Adam(
             model.parameters(), lr=float(config.get("learning_rate", 0.001))
@@ -368,6 +405,17 @@ class PyTorchDLEngine:
         if device.type == "cuda":
             torch.cuda.synchronize(device)
         memory = cuda_memory_snapshot(device)
+        telemetry_warning = None
+        try:
+            calibration_store.append(CalibrationRecord.create(
+                signature=signature,
+                experiment_id=request.experiment_id,
+                steps=len(train_loader) * epochs,
+                elapsed_seconds=training_elapsed,
+                peak_vram_bytes=peak_memory,
+            ))
+        except OSError as error:
+            telemetry_warning = f"No se pudo guardar la calibración local: {error}"
         peak_memory = (
             int(torch.cuda.max_memory_allocated(device))
             if device.type == "cuda" else None
@@ -396,5 +444,7 @@ class PyTorchDLEngine:
                 "training_elapsed_seconds": round(training_elapsed, 6),
                 "measured_steps_per_second": measured_steps_per_second,
                 "measured_cuda_peak_allocated_bytes": peak_memory,
+                "calibration_history_path": str(calibration_path),
+                "telemetry_warning": telemetry_warning,
             },
         )
