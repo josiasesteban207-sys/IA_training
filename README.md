@@ -136,3 +136,8 @@ python -c "import torch, torchvision, onnx, onnxruntime; print('torch',torch.__v
 ```
 
 Si PyTorch y torchvision no son compatibles, reinstala ambos siguiendo el selector oficial de PyTorch. Para CUDA, no instales una build CPU por accidente.
+
+
+## Historial de evaluaciones LLM
+
+Consulta [docs/LLM_EVALUATION_HISTORY.md](docs/LLM_EVALUATION_HISTORY.md) para persistencia verificable de evaluaciones, análisis longitudinal, huellas de reproducibilidad y resúmenes de gobernanza.
