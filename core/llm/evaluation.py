@@ -23,7 +23,7 @@ def evaluate_text_pairs(predictions: Sequence[str], references: Sequence[str]) -
     exact = 0
     true_positive = predicted_total = reference_total = 0
     for prediction, reference in zip(predictions, references):
-        if " ".join(prediction.split()).casefold() == " ".join(reference.split()).casefold():
+        if _tokens(prediction) == _tokens(reference):
             exact += 1
         predicted_tokens, reference_tokens = _tokens(prediction), _tokens(reference)
         overlap = sum((Counter(predicted_tokens) & Counter(reference_tokens)).values())
