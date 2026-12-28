@@ -15,6 +15,11 @@ from core.llm.benchmark import (
 from core.llm.benchmark_dataset import inspect_benchmark_jsonl
 from core.llm.benchmark_report import save_benchmark_report
 from core.llm.evaluation import tokenize_text
+from core.llm.semantic_evaluation import (
+    EvaluationCase, EvaluationResult, Evaluator, EvidenceAuditEntry,
+    build_evidence_audit, compare_evaluation_reports, run_evaluation,
+    summarize_run_consistency,
+)
 from core.llm.compatibility import (
     build_model_fingerprint, inspect_lora_adapter, save_model_fingerprint, validate_adapter_base_compatibility,
     validate_model_tokenizer_compatibility,
@@ -31,4 +36,7 @@ __all__ = [
     "inspect_benchmark_jsonl", "compare_benchmark_outputs",
     "bootstrap_paired_delta", "compare_benchmark_outputs_with_confidence",
     "save_benchmark_report", "tokenize_text",
+    "EvaluationCase", "EvaluationResult", "Evaluator", "EvidenceAuditEntry",
+    "build_evidence_audit", "compare_evaluation_reports", "run_evaluation",
+    "summarize_run_consistency",
 ]
