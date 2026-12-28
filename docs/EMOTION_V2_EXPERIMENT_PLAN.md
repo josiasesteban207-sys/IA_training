@@ -11,6 +11,9 @@ los artefactos actuales ni confundir accuracy con calidad equilibrada por clase.
 - Añade `f1_macro` y `f1_weighted` explícitos.
 - Añade balanced accuracy y reporte detallado por clase.
 - La política de evaluación reconoce explícitamente las métricas nuevas.
+- El entrenador registra macro-F1 en cada época y, por defecto, selecciona el checkpoint por macro-F1 de validación; la pérdida de validación desempata.
+- `--selection-metric val_loss` permite reproducir el criterio anterior y comparar ambos métodos sin cambiar el resto del experimento.
+- El scheduler sigue usando pérdida de validación para ajustar el learning rate; selección de checkpoint y scheduler son decisiones independientes.
 - Las métricas personalizadas mantienen el comportamiento previo de la política: se interpretan como métricas donde un valor mayor es mejor.
 
 ## Protocolo experimental
