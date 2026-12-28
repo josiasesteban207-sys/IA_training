@@ -14,6 +14,8 @@ def enforce_llm_resource_limits(
     device: str = "cpu",
 ) -> None:
     """Reject a plan that exceeds an explicitly configured resource limit."""
+    if limits.max_runtime_seconds is not None:
+        raise NotImplementedError("El límite de tiempo de pared aún no puede imponerse de forma segura en Trainer.")
     if device == "cuda" and limits.max_gpu_count < 1:
         raise PermissionError("Preflight LLM bloqueado: el presupuesto no permite usar GPU.")
     estimated_memory = plan.get("estimated_peak_memory_bytes")
