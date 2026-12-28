@@ -15,7 +15,10 @@ from core.llm.benchmark import (
 from core.llm.benchmark_dataset import inspect_benchmark_jsonl
 from core.llm.benchmark_report import save_benchmark_report
 from core.llm.evaluation import tokenize_text
-from core.llm.evaluation_history import EvaluationHistoryStore
+from core.llm.evaluation_history import (
+    EvaluationHistoryStore, build_evaluation_quality_snapshot,
+    build_evaluation_reproducibility_fingerprint, summarize_evaluation_trends,
+)
 from core.llm.semantic_evaluation import (
     EvaluationCase, EvaluationResult, Evaluator, EvidenceAuditEntry,
     build_evidence_audit, compare_evaluation_reports, run_evaluation,
@@ -47,4 +50,6 @@ __all__ = [
     "AdversarialCaseResult", "build_governance_record",
     "calibrate_evaluator", "detect_group_bias", "summarize_adversarial_audit",
     "verify_governance_record", "EvaluationHistoryStore",
+    "build_evaluation_quality_snapshot",
+    "build_evaluation_reproducibility_fingerprint", "summarize_evaluation_trends",
 ]
