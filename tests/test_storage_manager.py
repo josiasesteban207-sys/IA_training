@@ -27,4 +27,4 @@ def test_capacity_respects_reserved_space(tmp_path: Path):
 def test_path_for_prevents_traversal(tmp_path: Path):
     manager = StorageManager(tmp_path, reserve_bytes=0)
     with pytest.raises(ValueError, match="sale del directorio"):
-        manager.path_for("datasets", "..", "outside.txt")
+        manager.path_for("datasets", "..", "..", "outside.txt")
