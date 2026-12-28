@@ -46,11 +46,13 @@ def inspect_chat_jsonl(path: str | Path, *, max_records: int | None = None) -> d
                 if not isinstance(message, dict) or set(message) != {"role", "content"}:
                     raise ValueError(f"Mensaje no válido en línea {line_number}.")
                 role, content = message["role"], message["content"]
-                if role not in _ALLOWED_ROLES:
+                if not isinstance(role, str) or role not in _ALLOWED_ROLES:
                     raise ValueError(f"Rol no permitido en línea {line_number}: {role!r}.")
                 if not isinstance(content, str) or not content.strip():
                     raise ValueError(f"Contenido vacío o no textual en línea {line_number}.")
                 roles.append(role)
+            if "system" in roles[1:]:
+                raise ValueError(f"El mensaje system solo puede aparecer al inicio, línea {line_number}.")
             if roles[0] == "system":
                 roles = roles[1:]
             if not roles or roles[0] != "user" or roles[-1] != "assistant":
