@@ -42,7 +42,7 @@ def test_llm_preflight_blocks_insufficient_gpu_memory(tmp_path):
     plan = build_llm_resource_plan(
         _model(tmp_path), _config(tmp_path), device="cuda",
         ram_available_bytes=8 * 1024**3,
-        cuda_memory=(64 * 1024**2, 8 * 1024**3),
+        cuda_memory=(256 * 1024, 8 * 1024**3),
         storage_free_bytes=20 * 1024**3, storage_reserve_bytes=1,
     )
     assert plan["status"] == "blocked"
@@ -63,8 +63,10 @@ def test_llm_preflight_requires_review_when_architecture_metadata_missing(tmp_pa
 
 
 def test_llm_budget_rejects_memory_limit_overrun(tmp_path):
+    config = _config(tmp_path)
+    config["max_length"] = 4096
     plan = build_llm_resource_plan(
-        _model(tmp_path), _config(tmp_path), device="cuda",
+        _model(tmp_path), config, device="cuda",
         ram_available_bytes=8 * 1024**3,
         cuda_memory=(7 * 1024**3, 8 * 1024**3),
         storage_free_bytes=20 * 1024**3, storage_reserve_bytes=1,
