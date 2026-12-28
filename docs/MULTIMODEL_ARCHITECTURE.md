@@ -217,3 +217,13 @@ Cada ejemplo conserva un indicador de truncamiento alineado con sus IDs y másca
 38. **Puerta previa al SFT:** `LocalLLMSFTEngine` ejecuta la comprobación modelo-tokenizador antes de conectar LoRA y guarda el informe de compatibilidad en los metadatos del experimento.
 
 Estas comprobaciones reducen errores de vocabulario y de configuración, pero no certifican que dos directorios contengan exactamente los mismos pesos. Para una verificación fuerte de identidad será necesario registrar y comparar hashes de los archivos de configuración y pesos del modelo base. La inspección de un adaptador no lo carga ni ejecuta inferencia.
+
+
+## LLM Benchmark Intelligence: etapas 44 a 47
+
+44. **Inspección de benchmark reservado:** `inspect_benchmark_jsonl` valida JSONL con `prompt` y `reference`, exige texto no vacío e IDs opcionales únicos. Devuelve conteos y bytes examinados, nunca el texto ni la ruta absoluta. El benchmark debe ser un conjunto separado de entrenamiento y mantenerse sin contaminación de los datos usados para ajustar el modelo.
+45. **Comparación pareada:** `compare_benchmark_outputs` compara baseline y candidato sobre las mismas referencias y en el mismo orden. Calcula métricas léxicas globales y F1 por caso, sin conservar prompts ni respuestas generadas.
+46. **Evidencia estadística:** `bootstrap_paired_delta` calcula un intervalo percentil reproducible sobre diferencias pareadas de F1 macro. `compare_benchmark_outputs_with_confidence` permite marcar un candidato como elegible para revisión solo si el límite inferior supera la mejora mínima configurada. El intervalo es evidencia descriptiva, no garantía de generalización.
+47. **Informe durable:** `save_benchmark_report` escribe JSON de forma atómica y no reemplaza informes previos salvo `overwrite=True`. Los informes registran alcance léxico, incertidumbre y la obligación de revisión humana.
+
+Esta etapa no genera respuestas ni carga modelos: recibe salidas producidas por un proceso autorizado y compara los resultados. La calidad semántica, factualidad, seguridad, sesgos y utilidad requieren evaluación humana o evaluadores adicionales validados. Una mejora léxica no implica una mejora general del modelo. El resultado nunca promociona ni despliega automáticamente un adaptador.
