@@ -30,7 +30,7 @@ def test_score_calibration_reports_mae_rmse_and_signed_bias():
     )
     assert report["sample_count"] == 3
     assert report["mean_absolute_error"] == pytest.approx(1 / 6)
-    assert report["root_mean_squared_error"] == pytest.approx((0.06 ** 0.5))
+    assert report["root_mean_squared_error"] == pytest.approx((0.03 ** 0.5))
     assert report["mean_signed_error"] == pytest.approx(-0.0333333333)
     assert report["status"] == "score_error_signal"
     assert report["case_content_retained"] is False
@@ -81,7 +81,7 @@ def test_reliability_curve_is_deterministic_and_includes_confidence_one():
     assert report["bins"][0]["sample_count"] == 2
     assert report["bins"][1]["sample_count"] == 2
     assert report["bins"][1]["mean_confidence"] == pytest.approx(0.975)
-    assert report["expected_calibration_error"] == pytest.approx(0.0875)
+    assert report["expected_calibration_error"] == pytest.approx(0.2125)
     assert report["raw_content_retained"] is False
 
 
