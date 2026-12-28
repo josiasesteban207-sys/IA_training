@@ -4,12 +4,12 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, Sequence
 
-from core.llm.evaluation import evaluate_text_pairs, _tokens
+from core.llm.evaluation import evaluate_text_pairs, tokenize_text
 
 
 def _per_case_f1(prediction: str, reference: str) -> float:
-    predicted = Counter(_tokens(prediction))
-    expected = Counter(_tokens(reference))
+    predicted = Counter(tokenize_text(prediction))
+    expected = Counter(tokenize_text(reference))
     overlap = sum((predicted & expected).values())
     precision = overlap / sum(predicted.values()) if predicted else 0.0
     recall = overlap / sum(expected.values()) if expected else 0.0
@@ -95,6 +95,8 @@ def bootstrap_paired_delta(
         raise ValueError("min_improvement debe ser un número finito no negativo.")
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError("seed debe ser entero.")
+    if samples * len(deltas) > 10_000_000:
+        raise ValueError("El producto samples × casos supera el presupuesto de cómputo de bootstrap.")
 
     values = [float(value) for value in deltas]
     rng = random.Random(seed)
