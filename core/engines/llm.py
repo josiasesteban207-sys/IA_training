@@ -102,7 +102,7 @@ class LocalLLMSFTEngine:
             memory_reserve_fraction=float(config.get("memory_reserve_fraction", 0.20)),
             storage_reserve_bytes=int(config.get("storage_reserve_bytes", 1024 ** 3)),
         )
-        enforce_llm_resource_limits(preflight, request.target.limits)
+        enforce_llm_resource_limits(preflight, request.target.limits, device=device)
         if preflight["status"] == "review_required" and not config.get("allow_unverified_preflight", False):
             raise RuntimeError(
                 "Preflight LLM requiere revisión: " + "; ".join(preflight.get("reasons", [preflight.get("reason", "metadatos insuficientes")]))
