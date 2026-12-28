@@ -175,3 +175,47 @@ def test_rejects_historical_thresholds_from_different_evaluator():
             thresholds=thresholds,
             bootstrap_samples=100,
         )
+
+
+def test_historical_thresholds_require_exact_same_case_set():
+    history = [
+        _report([0.80] * 12),
+        _report([0.82] * 12),
+        _report([0.78] * 12),
+    ]
+    thresholds = derive_evaluation_thresholds(history)
+    baseline = _report([0.80] * 12, case_ids=[f"new_case_{i}" for i in range(12)])
+    candidate = _report([0.79] * 12, case_ids=[f"new_case_{i}" for i in range(12)])
+
+    with pytest.raises(ValueError, match="mismo conjunto de casos"):
+        analyze_evaluation_regressions(
+            baseline, candidate, thresholds=thresholds, bootstrap_samples=100
+        )
+
+
+def test_rejects_malformed_historical_dimension_configuration():
+    history = [
+        _report([0.80] * 12),
+        _report([0.82] * 12),
+        _report([0.78] * 12),
+    ]
+    thresholds = derive_evaluation_thresholds(history)
+    thresholds["dimensions"]["quality"] = "invalid"
+
+    with pytest.raises(ValueError, match="debe ser un mapping"):
+        analyze_evaluation_regressions(
+            _report([0.80] * 12),
+            _report([0.79] * 12),
+            thresholds=thresholds,
+            bootstrap_samples=100,
+        )
+
+
+def test_bootstrap_budget_accounts_for_all_dimensions():
+    baseline = _report([0.8] * 20)
+    candidate = _report([0.8] * 20)
+
+    with pytest.raises(ValueError, match="operaciones de puntuación"):
+        analyze_evaluation_regressions(
+            baseline, candidate, bootstrap_samples=50000, minimum_cases=2
+        )
