@@ -41,13 +41,13 @@ def make_policy(**overrides):
     return AutomationPolicy(**values)
 
 
-def make_request(request_id, action="run_evaluation", key=None, requester="operator-1"):
+def make_request(request_id, action="run_evaluation", key=None, requester="operator-1", risk="low"):
     return ActionRequest(
         request_id=request_id,
         requester_id=requester,
         action=action,
         parameters={"dataset": "ds-v1"},
-        risk="low",
+        risk=risk,
         idempotency_key=key or f"idem-{request_id}",
     )
 
@@ -213,18 +213,18 @@ def test_workflow_rejects_approval_for_wrong_step_plan():
 
 
 def test_workflow_enforces_policy_risk_before_any_execution():
-    selected = make_policy(maximum_risk="low")
+    selected = make_policy(maximum_risk="high")
     workflow = WorkflowDefinition(
         "workflow-risk", "operator-1",
         (
             WorkflowStep("first", make_request("req-1"), "policy-main"),
-            WorkflowStep("second", make_request("req-2"), "policy-main"),
+            WorkflowStep("second", make_request("req-2", risk="high"), "policy-main"),
         ),
     )
     registry = make_registry(selected)
     plan = create_workflow_plan(workflow, registry, now=NOW)
     # Simulate a policy tightened after planning.
-    tighter = make_registry(make_policy(maximum_risk="low", enabled=False))
+    tighter = make_registry(make_policy(maximum_risk="low"))
     adapter = FakeAdapter()
     with pytest.raises(PermissionError):
         execute_workflow(plan, tighter, make_approvals(plan), adapter, ExecutionLedger(), now=NOW)
