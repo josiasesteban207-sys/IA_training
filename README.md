@@ -144,3 +144,7 @@ Consulta [docs/LLM_EVALUATION_HISTORY.md](docs/LLM_EVALUATION_HISTORY.md) para p
 ## Inteligencia evaluativa LLM
 
 Consulta [docs/LLM_EVALUATION_INTELLIGENCE.md](docs/LLM_EVALUATION_INTELLIGENCE.md) para detección de regresiones, umbrales históricos, intervalos de confianza bootstrap y alertas para revisión humana.
+
+## Análisis por segmentos LLM
+
+Consulta [docs/LLM_EVALUATION_SLICES.md](docs/LLM_EVALUATION_SLICES.md) para análisis estratificado, diferencias entre grupos, intervalos bootstrap ajustados y señales para revisión humana.
