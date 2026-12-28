@@ -118,3 +118,5 @@ def test_dl_engine_preflight_reports_steps_storage_and_unknown_memory(tmp_path):
     assert forecast["predicted_peak_ram_bytes"] is None
     assert forecast["predicted_peak_vram_bytes"] is None
     assert trained.metadata["training_duration_seconds"] > 0
+    assert trained.metadata["training_elapsed_seconds"] > 0
+    assert trained.metadata["measured_steps_per_second"] > 0
