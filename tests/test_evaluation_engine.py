@@ -119,3 +119,17 @@ def test_checkpoint_selection_accepts_first_finite_candidate():
         0.0, float("-inf"), 0.8, float("inf"),
         primary_mode="max", secondary_mode="min",
     )
+
+
+def test_legacy_approved_flag_keeps_weighted_f1_semantics():
+    result = EvaluationEngine().evaluar_clasificacion(
+        [0] * 9 + [1],
+        [0] * 10,
+        objetivo_f1=0.80,
+        labels=[0, 1],
+        target_names=["majority", "minority"],
+    )
+
+    assert result.metricas["f1_weighted"] >= 0.80
+    assert result.metricas["f1_macro"] < 0.80
+    assert result.aprobado is True
