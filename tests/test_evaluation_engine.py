@@ -93,3 +93,22 @@ def test_policy_rejects_non_finite_thresholds():
 
     with pytest.raises(ValueError):
         EvaluationPolicyEngine().evaluar(result, policy)
+
+
+from core.checkpoint_selection import is_better_checkpoint
+
+
+def test_checkpoint_selection_prefers_higher_macro_f1():
+    assert is_better_checkpoint(0.62, 0.60, 0.9, 0.8, primary_mode="max")
+
+
+def test_checkpoint_selection_uses_validation_loss_as_tiebreaker():
+    assert is_better_checkpoint(0.60, 0.60, 0.8, 0.9, primary_mode="max", secondary_mode="min")
+
+
+def test_checkpoint_selection_supports_legacy_validation_loss_mode():
+    assert is_better_checkpoint(0.7, 0.8, 0.6, 0.5, primary_mode="min", secondary_mode="max")
+
+
+def test_checkpoint_selection_rejects_non_finite_values():
+    assert not is_better_checkpoint(float("nan"), 0.5, 0.2, 0.3)
