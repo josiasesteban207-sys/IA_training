@@ -93,6 +93,11 @@ class ResourceMonitor:
             cuda_peak_allocated_bytes=peak,
         )
 
+    def snapshots(self) -> tuple[ResourceSnapshot, ...]:
+        """Return an immutable copy of samples collected so far."""
+        with self._lock:
+            return tuple(self._snapshots)
+
     def sample_now(self) -> ResourceSnapshot:
         snapshot = self._capture()
         with self._lock:
