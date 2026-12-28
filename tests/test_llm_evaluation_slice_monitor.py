@@ -186,7 +186,7 @@ def test_rejects_snapshot_with_fewer_than_two_groups():
 def test_rejects_group_counts_that_do_not_match_dimension_means():
     snapshot = _snapshot("run-2", 0.8, 0.7)
     snapshot["group_sample_counts"] = {"A": 12, "C": 12}
-    with pytest.raises(ValueError, match="Medias por grupo incompletas"):
+    with pytest.raises(ValueError, match="grupos y dimensiones"):
         monitor_evaluation_slice_trends([
             _snapshot("run-1", 0.8, 0.7),
             snapshot,
