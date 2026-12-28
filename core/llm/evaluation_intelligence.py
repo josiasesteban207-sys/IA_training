@@ -4,12 +4,19 @@ The module produces review signals only. It never promotes or deploys models.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import random
 import statistics
 from typing import Any, Mapping, Sequence
 
 from core.llm.semantic_evaluation import _validate_report
+
+
+def _case_set_fingerprint(case_ids: set[str]) -> str:
+    payload = json.dumps(sorted(case_ids), ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def _finite_unit(value: object, label: str) -> float:
@@ -83,6 +90,7 @@ def derive_evaluation_thresholds(
         "schema": "llm_evaluation_thresholds_v1",
         "evaluator_id": evaluator_id,
         "case_count": len(case_ids),
+        "case_set_sha256": _case_set_fingerprint(case_ids),
         "dimensions": thresholds,
         "minimum_drop": floor,
         "volatility_multiplier": float(volatility_multiplier),
@@ -130,8 +138,8 @@ def analyze_evaluation_regressions(
     )
     if isinstance(bootstrap_samples, bool) or not isinstance(bootstrap_samples, int) or not 100 <= bootstrap_samples <= 50000:
         raise ValueError("bootstrap_samples debe estar entre 100 y 50000.")
-    if bootstrap_samples * len(case_ids) > 10_000_000:
-        raise ValueError("El presupuesto bootstrap supera 10000000 muestras de caso.")
+    if bootstrap_samples * len(case_ids) * len(dimensions) > 10_000_000:
+        raise ValueError("El presupuesto bootstrap supera 10000000 operaciones de puntuación.")
     if (
         isinstance(confidence_level, bool)
         or not isinstance(confidence_level, (int, float))
@@ -147,13 +155,19 @@ def analyze_evaluation_regressions(
     if isinstance(thresholds, Mapping) and thresholds.get("schema") == "llm_evaluation_thresholds_v1":
         if thresholds.get("evaluator_id") != evaluator_id:
             raise ValueError("Los umbrales históricos deben usar el mismo evaluator_id.")
+        if thresholds.get("case_count") != len(case_ids) or thresholds.get("case_set_sha256") != _case_set_fingerprint(case_ids):
+            raise ValueError("Los umbrales históricos deben proceder del mismo conjunto de casos.")
         threshold_dimensions = thresholds.get("dimensions")
         if not isinstance(threshold_dimensions, Mapping) or set(threshold_dimensions) != dimensions:
             raise ValueError("Los umbrales históricos deben incluir exactamente todas las dimensiones.")
-        limits = {
-            name: _finite_unit(threshold_dimensions[name].get("threshold"), f"thresholds.{name}.threshold")
-            for name in dimensions
-        }
+        limits = {}
+        for name in dimensions:
+            dimension_config = threshold_dimensions[name]
+            if not isinstance(dimension_config, Mapping):
+                raise ValueError(f"thresholds.{name} debe ser un mapping.")
+            limits[name] = _finite_unit(
+                dimension_config.get("threshold"), f"thresholds.{name}.threshold"
+            )
     elif isinstance(thresholds, Mapping):
         if set(thresholds) != dimensions:
             raise ValueError("thresholds debe incluir exactamente todas las dimensiones.")
