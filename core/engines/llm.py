@@ -15,6 +15,7 @@ from core.llm.local_model import load_local_tokenizer
 from core.llm.model_loader import load_local_causal_lm
 from core.llm.resource_planner import build_llm_resource_plan
 from core.llm.sft_dataset import build_sft_examples, make_causal_lm_collator
+from core.llm.sft_report import summarize_sft_examples
 from core.planning.resource_analyzer import analyze_resource_usage
 from core.telemetry.experiment_store import ExperimentTelemetryStore
 from core.telemetry.resources import ResourceMonitor
@@ -123,6 +124,7 @@ class LocalLLMSFTEngine:
         examples = build_sft_examples(
             dataset_path, tokenizer, max_length=int(config.get("max_length", 1024))
         )
+        dataset_summary = summarize_sft_examples(examples)
         model, _ = load_local_causal_lm(model_dir, device=device)
         model.config.pad_token_id = tokenizer.pad_token_id
         if bool(config.get("gradient_checkpointing", False)):
@@ -205,6 +207,7 @@ class LocalLLMSFTEngine:
             metadata = {
                 "method": "lora_sft", "base_model_dir_name": model_dir.name,
                 "dataset_file_name": dataset_path.name, "training_examples": len(examples),
+                "dataset_summary": dataset_summary,
                 "device": device, "remote_code_execution": False,
                 "network_downloads": False,
                 "loss_masking": "assistant_tokens_only",
