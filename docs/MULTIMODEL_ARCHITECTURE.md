@@ -151,3 +151,16 @@ En el motor DL, el intervalo de muestreo se configura con `telemetry_interval_se
 8. **Centro de control:** `build_resource_dashboard` produce una vista de solo lectura con línea temporal y comparación agregada, lista para conectarse a una interfaz gráfica.
 
 Las propuestas del optimizador son recomendaciones, no autorizaciones de ejecución. Incluso si se indica aprobación al generar la propuesta, el entrenamiento requiere una nueva `TrainingRequest` aprobada por el usuario en el registro de motores. Ningún servicio de estas etapas borra artefactos, modifica datasets o promociona modelos.
+
+
+## Experiment Intelligence: etapas 9 a 13
+
+9. **Procedencia de datasets:** `core.datasets.provenance` genera manifiestos deterministas con rutas relativas, tamaño y SHA-256 por archivo. Omite enlaces simbólicos para evitar recorrer ubicaciones externas. El manifiesto se guarda localmente solo cuando se solicita; no copia ni transmite los datos. El motor DL puede incluir un resumen de procedencia mediante `record_dataset_manifest=True` o guardar el manifiesto con `dataset_manifest_path`.
+10. **Reproducibilidad:** `apply_reproducibility` fija semillas disponibles de Python, NumPy y PyTorch. `environment_fingerprint` registra versiones de software y plataforma sin credenciales ni rutas personales. La reproducibilidad bit a bit entre hardware y controladores distintos no está garantizada. En DL se registra semilla, modo determinista y entorno dentro del checkpoint.
+11. **Registro de artefactos:** `ArtifactRegistry` cataloga artefactos por SHA-256, familia, experimento y métricas. La promoción exige `approved=True`, vuelve a verificar el hash y conserva un historial append-only. No elimina versiones anteriores ni despliega modelos.
+12. **Puertas de evaluación:** `evaluate_candidate` comprueba umbrales y, si se configura, mejora mínima frente a una línea base. Los valores ausentes o no finitos fallan de forma cerrada. Un resultado apto solo permite revisión humana; no promociona ni despliega.
+13. **Linaje:** `ExperimentLineageStore` registra relaciones padre-hijo, permite consultar ancestros y rechaza ciclos o relaciones duplicadas. No almacena datos de datasets.
+
+El comparador histórico también agrupa por familia cuando no se solicita un filtro, evitando combinar métricas incompatibles. El consumo de almacenamiento se cuenta una sola vez y los deltas negativos no se interpretan como espacio consumido.
+
+Estas cinco etapas agregan trazabilidad y controles de calidad. No equivalen a un motor LLM, exportación ONNX, servidor remoto ni interfaz gráfica, que continúan como trabajo posterior.
