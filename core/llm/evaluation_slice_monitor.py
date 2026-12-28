@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import math
 import re
-from statistics import fmean
 from typing import Any, Mapping, Sequence
 
 _RUN_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
@@ -106,6 +105,8 @@ def _validate_snapshots(
             raise ValueError("Snapshot incompleto.")
         groups = set(counts)
         names = set(dimensions)
+        if len(groups) < 2 or not names:
+            raise ValueError("Cada snapshot requiere al menos dos grupos y una dimensión.")
         if expected_groups is None:
             expected_groups, expected_dimensions = groups, names
         elif groups != expected_groups or names != expected_dimensions:
