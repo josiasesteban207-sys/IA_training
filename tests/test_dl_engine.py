@@ -109,8 +109,10 @@ def test_dl_engine_preflight_reports_steps_storage_and_unknown_memory(tmp_path):
     trained = result.run(request)
     forecast = trained.metadata["resource_preflight"]
 
-    assert forecast["steps_per_epoch"] == 3
-    assert forecast["total_steps"] == 6
+    assert forecast["dataset_samples"] == 12
+    assert forecast["training_samples"] == 8
+    assert forecast["steps_per_epoch"] == 2
+    assert forecast["total_steps"] == 4
     assert forecast["dataset_bytes"] > 0
     assert forecast["estimated_checkpoint_bytes"] > 0
     assert forecast["required_free_bytes_with_margin"] > forecast["estimated_checkpoint_bytes"]
