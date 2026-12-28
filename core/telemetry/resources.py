@@ -54,7 +54,7 @@ class ResourceMonitor:
             system_cpu = float(psutil.cpu_percent(interval=None))
             memory = psutil.virtual_memory()
             ram_available, ram_total = int(memory.available), int(memory.total)
-        except (ImportError, OSError, RuntimeError):
+        except Exception:
             process_cpu = rss = system_cpu = ram_available = ram_total = None
 
         storage_free = None
@@ -103,6 +103,8 @@ class ResourceMonitor:
         if self._thread is not None and self._thread.is_alive():
             raise RuntimeError("El monitor ya está activo.")
         self._stop.clear()
+        with self._lock:
+            self._snapshots.clear()
         self.sample_now()
         self._thread = threading.Thread(target=self._run, name="ai-trainer-resource-monitor", daemon=True)
         self._thread.start()
