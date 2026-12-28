@@ -14,24 +14,18 @@ _METRICS = {
 }
 
 
-def compare_experiments(records: Iterable[dict[str, Any]], model_family: str | None = None) -> dict[str, Any]:
-    """Summarize comparable runs without ranking incompatible model families."""
-    selected = [
-        item for item in records
-        if isinstance(item, dict)
-        and isinstance(item.get("resources"), dict)
-        and (model_family is None or item.get("model_family") == model_family)
-    ]
+def _summarize(selected: list[dict[str, Any]], model_family: str | None) -> dict[str, Any]:
     grouped: dict[str, list[float]] = {key: [] for key in _METRICS}
     for item in selected:
         resources = item["resources"]
         for output_key, (source_key, _) in _METRICS.items():
             value = resources.get(source_key)
             if isinstance(value, (int, float)) and not isinstance(value, bool):
+                # Negative storage deltas mean free space increased; they are
+                # not treated as consumed storage in a performance comparison.
+                if output_key == "storage_consumed_bytes" and value < 0:
+                    continue
                 grouped[output_key].append(float(value))
-        storage_delta = resources.get("storage_consumption_delta_bytes")
-        if isinstance(storage_delta, (int, float)) and not isinstance(storage_delta, bool):
-            grouped["storage_consumed_bytes"].append(float(storage_delta))
     summary = {}
     for output_key, (_, preference) in _METRICS.items():
         values = grouped[output_key]
@@ -44,5 +38,29 @@ def compare_experiments(records: Iterable[dict[str, Any]], model_family: str | N
         "model_family": model_family,
         "experiment_count": len(selected),
         "metrics": summary,
-        "comparison_policy": "Only available measurements are summarized; no cross-family ranking is performed.",
+    }
+
+
+def compare_experiments(records: Iterable[dict[str, Any]], model_family: str | None = None) -> dict[str, Any]:
+    """Summarize compatible runs; unfiltered results are grouped by family."""
+    valid = [
+        item for item in records
+        if isinstance(item, dict) and isinstance(item.get("resources"), dict)
+    ]
+    if model_family is not None:
+        selected = [item for item in valid if item.get("model_family") == model_family]
+        result = _summarize(selected, model_family)
+        result["comparison_policy"] = "Only runs from the requested model family are compared."
+        return result
+
+    families: dict[str, list[dict[str, Any]]] = {}
+    for item in valid:
+        family = item.get("model_family")
+        key = family if isinstance(family, str) and family else "unknown"
+        families.setdefault(key, []).append(item)
+    return {
+        "model_family": None,
+        "experiment_count": len(valid),
+        "families": {family: _summarize(items, family) for family, items in sorted(families.items())},
+        "comparison_policy": "Families are summarized independently; no cross-family ranking or pooled metric is produced.",
     }
