@@ -57,8 +57,8 @@ def test_policy_rejects_candidate_below_critical_macro_f1():
     assert decision.estado == "rechazado"
 
 
-def test_policy_fails_fast_on_unknown_metric():
+def test_policy_keeps_custom_metrics_higher_is_better():
     result = EvaluationEngine().evaluar_clasificacion([0, 1], [0, 1])
-    policy = EvaluationPolicy(nombre="bad-config", metricas_minimas={"mystery": 0.5})
-    with pytest.raises(ValueError):
-        EvaluationPolicyEngine().evaluar(result, policy)
+    policy = EvaluationPolicy(nombre="custom", metricas_minimas={"custom_score": 0.5})
+    decision = EvaluationPolicyEngine().evaluar(result, policy)
+    assert decision.estado == "mejorar"
