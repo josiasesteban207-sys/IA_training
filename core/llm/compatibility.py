@@ -92,7 +92,7 @@ def save_model_fingerprint(model_dir: str | Path, destination: str | Path) -> di
         raise FileExistsError(f"La huella ya existe: {target}")
     try:
         temporary.write_text(
-            json.dumps(fingerprint, ensure_ascii=False, sort_keys=True, indent=2) + "\\n",
+            json.dumps(fingerprint, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
             encoding="utf-8",
         )
         temporary.replace(target)
