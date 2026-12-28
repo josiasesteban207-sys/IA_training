@@ -41,6 +41,7 @@ def test_sft_dataset_renders_chat_and_assistant_loss_mask(tmp_path):
         "input_ids": [1, 2, 3, 4],
         "attention_mask": [1, 1, 1, 1],
         "assistant_mask": [0, 0, 1, 1],
+        "was_truncated": False,
     }]
 
 
@@ -67,6 +68,7 @@ def test_sft_dataset_truncates_ids_and_mask_together(tmp_path):
     examples = build_sft_examples(_dataset(tmp_path / "chat.jsonl"), tokenizer, max_length=4)
     assert examples[0]["input_ids"] == [1, 2, 3, 4]
     assert examples[0]["assistant_mask"] == [0, 0, 1, 1]
+    assert examples[0]["was_truncated"] is True
 
 
 def test_sft_dataset_requires_chat_template(tmp_path):
