@@ -175,19 +175,24 @@ def test_rollback_requires_successful_reversible_execution_record():
         plan, selected_policy, approval, adapter, ledger, now=NOW,
     )
     assert rollback_execution(
-        plan, selected_policy, adapter, record,
+        plan, selected_policy, adapter, record, ledger,
         idempotency_key="idem-rollback",
     ) is True
     assert len(adapter.rollbacks) == 1
+    with pytest.raises(ValueError, match="rollback"):
+        rollback_execution(
+            plan, selected_policy, adapter, record, ledger,
+            idempotency_key="idem-rollback",
+        )
     with pytest.raises(PermissionError):
         rollback_execution(
-            plan, policy(allow_rollback=False), adapter, record,
+            plan, policy(allow_rollback=False), adapter, record, ledger,
             idempotency_key="idem-rollback",
         )
     invalid = dict(record, rollback_available=False)
     with pytest.raises(PermissionError):
         rollback_execution(
-            plan, selected_policy, adapter, invalid,
+            plan, selected_policy, adapter, invalid, ledger,
             idempotency_key="idem-rollback-2",
         )
 
@@ -203,8 +208,6 @@ def test_policy_can_disable_human_approval_only_explicitly():
 
 
 def test_execution_rejects_mutated_plan_parameters():
-    from dataclasses import replace
-
     selected_policy, plan, approval = plan_and_approval()
     plan.parameters["dataset"] = "tampered"
     with pytest.raises(PermissionError, match="integridad"):
@@ -221,4 +224,33 @@ def test_execution_rejects_forged_approval_fields():
     with pytest.raises(PermissionError, match="integridad"):
         execute_approved_plan(
             plan, selected_policy, forged, FakeAdapter(), ExecutionLedger(), now=NOW,
+        )
+
+
+
+def test_policy_freezes_mutable_action_collection_and_validates_flags():
+    actions = {"run_evaluation"}
+    selected = policy(allowed_actions=actions)
+    actions.add("delete_everything")
+    assert selected.allowed_actions == frozenset({"run_evaluation"})
+    with pytest.raises(TypeError):
+        policy(enabled=1)
+
+
+def test_action_result_rejects_non_boolean_flags_and_invalid_duration():
+    with pytest.raises(TypeError):
+        ActionResult("yes", None, 1.0, True)
+    with pytest.raises(ValueError):
+        ActionResult(True, None, float("nan"), False)
+
+
+def test_rollback_rejects_record_from_another_policy():
+    selected_policy, plan, approval = plan_and_approval()
+    adapter, ledger = FakeAdapter(), ExecutionLedger()
+    record = execute_approved_plan(plan, selected_policy, approval, adapter, ledger, now=NOW)
+    wrong_policy = policy(policy_id="other-policy")
+    with pytest.raises(PermissionError):
+        rollback_execution(
+            plan, wrong_policy, adapter, record, ledger,
+            idempotency_key="rollback-other",
         )
