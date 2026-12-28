@@ -1,379 +1,144 @@
+"""Evaluation primitives for classification and regression tasks."""
+
 from dataclasses import dataclass, field
 from typing import Any
 
 
 @dataclass
 class EvaluationResult:
-
     tarea: str
-
-    metricas: dict[str, float] = field(
-        default_factory=dict
-    )
-
+    metricas: dict[str, Any] = field(default_factory=dict)
     matriz_confusion: Any | None = None
-
+    reporte_por_clase: dict[str, Any] = field(default_factory=dict)
     aprobado: bool = False
-
-    recomendaciones: list[str] = field(
-        default_factory=list
-    )
+    recomendaciones: list[str] = field(default_factory=list)
 
 
 class EvaluationEngine:
-
-    # ==================================================
-    # CLASIFICACIÓN
-    # ==================================================
+    """Compute metrics without hiding class-level weaknesses."""
 
     def evaluar_clasificacion(
-
         self,
-
         y_real,
-
         y_pred,
-
-        objetivo_f1=0.90
-
-    ):
-
+        objetivo_f1: float = 0.90,
+        labels=None,
+        target_names=None,
+    ) -> EvaluationResult:
         try:
-
             from sklearn.metrics import (
-
                 accuracy_score,
-
-                precision_score,
-
-                recall_score,
-
+                balanced_accuracy_score,
+                classification_report,
+                confusion_matrix,
                 f1_score,
-
-                confusion_matrix
-
+                precision_score,
+                recall_score,
             )
-
         except ImportError as error:
+            raise RuntimeError("Scikit-learn no está instalado.") from error
 
-            raise RuntimeError(
+        if len(y_real) == 0 or len(y_pred) == 0:
+            raise ValueError("Las listas de etiquetas no pueden estar vacías.")
+        if len(y_real) != len(y_pred):
+            raise ValueError("y_real e y_pred deben tener la misma longitud.")
+        if labels is not None and target_names is not None:
+            if len(labels) != len(target_names):
+                raise ValueError("labels y target_names deben tener igual longitud.")
 
-                "Scikit-learn no está instalado."
-
-            ) from error
-
-        # ==================================================
-        # CALCULAR MÉTRICAS
-        # ==================================================
-
-        accuracy = accuracy_score(
-
-            y_real,
-
-            y_pred
-
+        accuracy = accuracy_score(y_real, y_pred)
+        precision_weighted = precision_score(
+            y_real, y_pred, average="weighted", zero_division=0, labels=labels
         )
-
-        precision = precision_score(
-
+        recall_weighted = recall_score(
+            y_real, y_pred, average="weighted", zero_division=0, labels=labels
+        )
+        f1_weighted = f1_score(
+            y_real, y_pred, average="weighted", zero_division=0, labels=labels
+        )
+        f1_macro = f1_score(
+            y_real, y_pred, average="macro", zero_division=0, labels=labels
+        )
+        balanced_accuracy = balanced_accuracy_score(y_real, y_pred)
+        matrix = confusion_matrix(y_real, y_pred, labels=labels)
+        report = classification_report(
             y_real,
-
             y_pred,
-
-            average="weighted",
-
-            zero_division=0
-
+            labels=labels,
+            target_names=target_names,
+            output_dict=True,
+            zero_division=0,
         )
 
-        recall = recall_score(
-
-            y_real,
-
-            y_pred,
-
-            average="weighted",
-
-            zero_division=0
-
-        )
-
-        f1 = f1_score(
-
-            y_real,
-
-            y_pred,
-
-            average="weighted",
-
-            zero_division=0
-
-        )
-
-        matriz = confusion_matrix(
-
-            y_real,
-
-            y_pred
-
-        )
-
-        # ==================================================
-        # GUARDAR MÉTRICAS
-        # ==================================================
-
-        metricas = {
-
-            "accuracy": float(
-
-                accuracy
-
-            ),
-
-            "precision": float(
-
-                precision
-
-            ),
-
-            "recall": float(
-
-                recall
-
-            ),
-
-            "f1": float(
-
-                f1
-
-            )
-
+        metrics = {
+            "accuracy": float(accuracy),
+            "balanced_accuracy": float(balanced_accuracy),
+            "precision": float(precision_weighted),
+            "recall": float(recall_weighted),
+            "f1": float(f1_weighted),  # Backwards-compatible weighted F1.
+            "f1_weighted": float(f1_weighted),
+            "f1_macro": float(f1_macro),
         }
-
-        recomendaciones = []
-
-        # ==================================================
-        # EVALUAR F1
-        # ==================================================
-
-        if f1 >= objetivo_f1:
-
-            aprobado = True
-
-            recomendaciones.append(
-
-                "El modelo alcanzó "
-                "el objetivo de F1."
-
-            )
-
+        recommendations = []
+        if f1_macro >= objetivo_f1:
+            approved = True
+            recommendations.append("El modelo alcanzó el objetivo de macro F1.")
         else:
-
-            aprobado = False
-
-            recomendaciones.append(
-
-                "El modelo no alcanzó "
-                "el objetivo de F1."
-
+            approved = False
+            recommendations.append(
+                "El modelo no alcanzó el objetivo de macro F1; revisar el "
+                "rendimiento por clase antes de promoverlo."
             )
 
-            recomendaciones.append(
-
-                "Se recomienda revisar "
-                "los datos, el modelo "
-                "o los hiperparámetros."
-
+        if f1_weighted - f1_macro >= 0.10:
+            recommendations.append(
+                "Existe una brecha relevante entre F1 ponderado y macro F1; "
+                "algunas clases pueden estar rindiendo bastante peor."
             )
-
-        # ==================================================
-        # ANALIZAR PRECISIÓN Y RECALL
-        # ==================================================
-
-        if precision < recall:
-
-            recomendaciones.append(
-
-                "La precisión es inferior "
-                "al recall. Puede existir "
-                "un problema de falsos positivos."
-
+        if precision_weighted < recall_weighted:
+            recommendations.append(
+                "La precisión ponderada es inferior al recall; revisar falsos positivos."
             )
-
-        elif recall < precision:
-
-            recomendaciones.append(
-
-                "El recall es inferior "
-                "a la precisión. Puede existir "
-                "un problema de falsos negativos."
-
+        elif recall_weighted < precision_weighted:
+            recommendations.append(
+                "El recall ponderado es inferior a la precisión; revisar falsos negativos."
             )
-
-        # ==================================================
-        # RESULTADO
-        # ==================================================
 
         return EvaluationResult(
-
             tarea="clasificacion",
-
-            metricas=metricas,
-
-            matriz_confusion=matriz,
-
-            aprobado=aprobado,
-
-            recomendaciones=recomendaciones
-
+            metricas=metrics,
+            matriz_confusion=matrix,
+            reporte_por_clase=report,
+            aprobado=approved,
+            recomendaciones=recommendations,
         )
 
-    # ==================================================
-    # REGRESIÓN
-    # ==================================================
-
-    def evaluar_regresion(
-
-        self,
-
-        y_real,
-
-        y_pred,
-
-        objetivo_r2=0.80
-
-    ):
-
+    def evaluar_regresion(self, y_real, y_pred, objetivo_r2: float = 0.80):
         try:
-
-            from sklearn.metrics import (
-
-                mean_absolute_error,
-
-                mean_squared_error,
-
-                r2_score
-
-            )
-
+            from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
         except ImportError as error:
+            raise RuntimeError("Scikit-learn no está instalado.") from error
 
-            raise RuntimeError(
-
-                "Scikit-learn no está instalado."
-
-            ) from error
-
-        # ==================================================
-        # CALCULAR MÉTRICAS
-        # ==================================================
-
-        mae = mean_absolute_error(
-
-            y_real,
-
-            y_pred
-
-        )
-
-        mse = mean_squared_error(
-
-            y_real,
-
-            y_pred
-
-        )
-
+        mae = mean_absolute_error(y_real, y_pred)
+        mse = mean_squared_error(y_real, y_pred)
         rmse = mse ** 0.5
-
-        r2 = r2_score(
-
-            y_real,
-
-            y_pred
-
+        r2 = r2_score(y_real, y_pred)
+        recommendations = (
+            ["El modelo alcanzó el objetivo de R²."]
+            if r2 >= objetivo_r2
+            else [
+                "El modelo no alcanzó el objetivo de R².",
+                "Revisar las variables, los datos o el modelo utilizado.",
+            ]
         )
-
-        # ==================================================
-        # GUARDAR MÉTRICAS
-        # ==================================================
-
-        metricas = {
-
-            "mae": float(
-
-                mae
-
-            ),
-
-            "mse": float(
-
-                mse
-
-            ),
-
-            "rmse": float(
-
-                rmse
-
-            ),
-
-            "r2": float(
-
-                r2
-
-            )
-
-        }
-
-        recomendaciones = []
-
-        # ==================================================
-        # EVALUAR R²
-        # ==================================================
-
-        if r2 >= objetivo_r2:
-
-            aprobado = True
-
-            recomendaciones.append(
-
-                "El modelo alcanzó "
-                "el objetivo de R²."
-
-            )
-
-        else:
-
-            aprobado = False
-
-            recomendaciones.append(
-
-                "El modelo no alcanzó "
-                "el objetivo de R²."
-
-            )
-
-            recomendaciones.append(
-
-                "Se recomienda revisar "
-                "las variables, los datos "
-                "o el modelo utilizado."
-
-            )
-
-        # ==================================================
-        # RESULTADO
-        # ==================================================
-
         return EvaluationResult(
-
             tarea="regresion",
-
-            metricas=metricas,
-
-            aprobado=aprobado,
-
-            recomendaciones=recomendaciones
-
+            metricas={
+                "mae": float(mae),
+                "mse": float(mse),
+                "rmse": float(rmse),
+                "r2": float(r2),
+            },
+            aprobado=r2 >= objetivo_r2,
+            recomendaciones=recommendations,
         )
