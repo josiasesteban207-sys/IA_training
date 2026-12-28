@@ -207,3 +207,13 @@ Si la plantilla no soporta máscaras o no marca ningún token del asistente, la 
 ### Auditoría del dataset SFT
 
 Cada ejemplo conserva un indicador de truncamiento alineado con sus IDs y máscara. `summarize_sft_examples` genera conteos de muestras, tokens totales, tokens supervisados del asistente, proporción de supervisión, longitudes y ejemplos truncados. El resumen no retiene texto ni rutas del dataset y queda asociado a los metadatos del experimento. No se descartan ejemplos ni se altera el dataset automáticamente.
+
+## Compatibilidad de modelo, tokenizador y adaptadores LoRA: etapas 34 a 38
+
+34. **Vocabulario verificable:** antes de conectar LoRA, el motor compara la longitud del tokenizador y los IDs de tokens especiales con las filas reales de los embeddings del modelo. Una discrepancia bloquea el entrenamiento.
+35. **Tokens especiales:** BOS, EOS, PAD y UNK se validan cuando existen. Un ID fuera del rango de embeddings se considera incompatible.
+36. **Inspección de adaptadores:** `inspect_lora_adapter` lee únicamente `adapter_config.json`, exige `peft_type=LORA`, `task_type=CAUSAL_LM`, módulos objetivo y referencia al modelo base. No deserializa pesos.
+37. **Arquitectura declarada:** `validate_adapter_base_compatibility` compara `model_type` y arquitecturas cuando el manifiesto del adaptador dispone de esos campos. La ruta del modelo base no se considera prueba de identidad binaria.
+38. **Puerta previa al SFT:** `LocalLLMSFTEngine` ejecuta la comprobación modelo-tokenizador antes de conectar LoRA y guarda el informe de compatibilidad en los metadatos del experimento.
+
+Estas comprobaciones reducen errores de vocabulario y de configuración, pero no certifican que dos directorios contengan exactamente los mismos pesos. Para una verificación fuerte de identidad será necesario registrar y comparar hashes de los archivos de configuración y pesos del modelo base. La inspección de un adaptador no lo carga ni ejecuta inferencia.
