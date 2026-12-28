@@ -156,3 +156,7 @@ Consulta [docs/LLM_EVALUATION_ROBUSTNESS.md](docs/LLM_EVALUATION_ROBUSTNESS.md) 
 ## Calibración y confiabilidad de puntuaciones LLM
 
 Consulta [docs/LLM_EVALUATION_CALIBRATION.md](docs/LLM_EVALUATION_CALIBRATION.md) para métricas de error frente a referencias humanas, curvas de confiabilidad, señales de sobreconfianza y subconfianza, y reportes consolidados de revisión.
+
+## Monitorización de drift en evaluaciones LLM
+
+Consulta [docs/LLM_EVALUATION_DRIFT.md](docs/LLM_EVALUATION_DRIFT.md) para perfiles de distribución de puntuaciones, métricas PSI y Jensen-Shannon, detección temporal de cambios persistentes e informes de revisión humana.
