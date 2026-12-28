@@ -93,3 +93,22 @@ El registro exige aprobación explícita antes de invocar un motor. Si el destin
 - Artefactos serializados con joblib, incluyendo pipeline, columnas y metadatos.
 
 La primera versión requiere que el usuario proporcione dataset, columna objetivo y carpeta de artefactos. No descarga datos, no explora carpetas automáticamente y no sobrescribe un artefacto existente salvo autorización explícita. Las características categóricas y el preprocesamiento avanzado quedan para una siguiente iteración. El motor ML no utiliza CUDA porque estos estimadores de scikit-learn se ejecutan en CPU; CUDA se aprovechará en los adaptadores PyTorch/Deep Learning y LLM.
+
+
+## Motor Deep Learning: PyTorch (primera implementación)
+
+`PyTorchDLEngine` agrega una primera ruta de entrenamiento supervisado para clasificación de imágenes:
+
+- Dataset explícito en formato ImageFolder: una subcarpeta por clase, con imágenes dentro.
+- Carga diferida de imágenes mediante PIL, sin exigir torchvision.
+- CNN base `baseline_cnn_v1`, con tamaño de entrada configurable.
+- Separación determinista de entrenamiento y validación por clase.
+- Métricas de validación: pérdida, accuracy y F1 macro.
+- Selección del mejor checkpoint por menor pérdida de validación.
+- Integración con `detect_device`, `resolve_precision`, autocast y GradScaler compartidos.
+- Metadatos de dispositivo, precisión, clases, época seleccionada y memoria CUDA.
+- Escritura temporal y reemplazo atómico del checkpoint; no sobrescribe por defecto.
+
+La primera versión es un baseline para clasificación de imágenes, no un entrenador universal de arquitecturas arbitrarias ni un motor LLM. Acepta ejecución local únicamente. Si se solicita un destino remoto, falla explícitamente en lugar de ejecutar localmente de forma silenciosa. La ejecución remota sigue pendiente de un runner real y autenticado.
+
+Configuración mínima: `dataset_dir`, `artifact_dir`, `epochs`, `batch_size`, `image_size` y `precision`. El experimento debe contar con aprobación humana antes de que el registro invoque el motor.
