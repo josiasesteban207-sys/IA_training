@@ -195,10 +195,11 @@ def test_workflow_stops_after_first_unsuccessful_action():
 
 def test_workflow_rejects_mutated_plan_before_execution():
     plan = create_workflow_plan(make_workflow(), make_registry(), now=NOW)
+    approvals = make_approvals(plan)
     plan.steps[0].plan.parameters["dataset"] = "tampered"
     adapter = FakeAdapter()
     with pytest.raises(PermissionError, match="integridad"):
-        execute_workflow(plan, make_registry(), make_approvals(plan), adapter, ExecutionLedger(), now=NOW)
+        execute_workflow(plan, make_registry(), approvals, adapter, ExecutionLedger(), now=NOW)
     assert adapter.calls == []
 
 
