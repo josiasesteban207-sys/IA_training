@@ -35,8 +35,8 @@ def build_sft_examples(
     """
     from core.llm.chat_dataset import inspect_chat_jsonl
 
-    if isinstance(max_length, bool) or not isinstance(max_length, int) or max_length < 8:
-        raise ValueError("max_length debe ser un entero >= 8.")
+    if isinstance(max_length, bool) or not isinstance(max_length, int) or max_length < 2:
+        raise ValueError("max_length debe ser un entero >= 2.")
     if max_records is not None and (
         isinstance(max_records, bool) or not isinstance(max_records, int) or max_records < 1
     ):
