@@ -148,3 +148,7 @@ Consulta [docs/LLM_EVALUATION_INTELLIGENCE.md](docs/LLM_EVALUATION_INTELLIGENCE.
 ## Análisis por segmentos LLM
 
 Consulta [docs/LLM_EVALUATION_SLICES.md](docs/LLM_EVALUATION_SLICES.md) para análisis estratificado, diferencias entre grupos, intervalos bootstrap ajustados y señales para revisión humana.
+
+## Robustez de evaluaciones LLM
+
+Consulta [docs/LLM_EVALUATION_ROBUSTNESS.md](docs/LLM_EVALUATION_ROBUSTNESS.md) para analizar estabilidad por caso, dispersión entre ejecuciones repetidas y señales de revisión humana.
