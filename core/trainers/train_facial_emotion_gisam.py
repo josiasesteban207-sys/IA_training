@@ -7,6 +7,7 @@ import argparse
 from contextlib import nullcontext
 import json
 import random
+from math import isfinite
 import time
 from pathlib import Path
 from typing import Any
@@ -22,8 +23,18 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import train_test_split
 from torch import nn
-from torch.utils.data import DataLoader, Dataset, Subset
+from torch.utils.data import DataLoader, Dataset, Subset, WeightedRandomSampler
 from torchvision import datasets, transforms
+
+from core.checkpoint_selection import is_better_checkpoint
+from core.focal_loss import FocalLoss
+from core.runtime.device import detect_device
+from core.runtime.torch_precision import (
+    TorchRuntimeConfig,
+    autocast_context,
+    create_grad_scaler,
+    resolve_precision,
+)
 
 
 LABELS = (
@@ -124,25 +135,8 @@ def set_seed(seed: int) -> None:
 
 
 def choose_device(requested: str = "auto") -> torch.device:
-    """Selecciona un dispositivo disponible sin asumir que existe CUDA."""
-    if requested == "cpu":
-        return torch.device("cpu")
-    if requested == "cuda":
-        if not torch.cuda.is_available():
-            raise RuntimeError("Se solicitó CUDA, pero PyTorch no detecta una GPU CUDA.")
-        return torch.device("cuda")
-    if requested == "mps":
-        if not (hasattr(torch.backends, "mps") and torch.backends.mps.is_available()):
-            raise RuntimeError("Se solicitó MPS, pero no está disponible en este equipo.")
-        return torch.device("mps")
-    if requested != "auto":
-        raise ValueError("Dispositivo no válido. Usa auto, cpu, cuda o mps.")
-
-    if torch.cuda.is_available():
-        return torch.device("cuda")
-    if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-        return torch.device("mps")
-    return torch.device("cpu")
+    """Use the shared hardware-aware runtime selector."""
+    return detect_device(requested)
 
 
 def make_loader(
@@ -151,13 +145,16 @@ def make_loader(
     shuffle: bool,
     device: torch.device,
     num_workers: int = 2,
+    sampler: Any | None = None,
 ) -> DataLoader:
     options: dict[str, object] = {
         "batch_size": batch_size,
-        "shuffle": shuffle,
+        "shuffle": shuffle if sampler is None else False,
         "num_workers": num_workers,
         "pin_memory": device.type == "cuda",
     }
+    if sampler is not None:
+        options["sampler"] = sampler
     if num_workers > 0:
         options["persistent_workers"] = True
         options["prefetch_factor"] = 2
@@ -197,6 +194,7 @@ def run_epoch(
     optimizer: torch.optim.Optimizer | None = None,
     scaler: Any | None = None,
     use_amp: bool = False,
+    precision_config: TorchRuntimeConfig | None = None,
 ) -> tuple[float, float]:
     training = optimizer is not None
     model.train(training)
@@ -206,18 +204,20 @@ def run_epoch(
     correct = 0
 
     for images, labels in loader:
-        images = images.to(device, non_blocking=use_amp)
-        labels = labels.to(device, non_blocking=use_amp)
+        images = images.to(device, non_blocking=device.type == "cuda")
+        labels = labels.to(device, non_blocking=device.type == "cuda")
 
         if training:
             optimizer.zero_grad(set_to_none=True)
 
-        autocast_context = (
-            torch.autocast("cuda", dtype=torch.float16)
+        amp_context = (
+            autocast_context(precision_config)
+            if precision_config is not None
+            else torch.autocast("cuda", dtype=torch.float16)
             if use_amp else nullcontext()
         )
         with torch.set_grad_enabled(training):
-            with autocast_context:
+            with amp_context:
                 logits = model(images)
                 loss = criterion(logits, labels)
 
@@ -254,18 +254,21 @@ def collect_predictions(
     loader: DataLoader,
     device: torch.device,
     use_amp: bool = False,
+    precision_config: TorchRuntimeConfig | None = None,
 ) -> tuple[list[int], list[int]]:
     model.eval()
     expected: list[int] = []
     predicted: list[int] = []
 
     for images, labels in loader:
-        autocast_context = (
-            torch.autocast("cuda", dtype=torch.float16)
+        amp_context = (
+            autocast_context(precision_config)
+            if precision_config is not None
+            else torch.autocast("cuda", dtype=torch.float16)
             if use_amp else nullcontext()
         )
-        with autocast_context:
-            logits = model(images.to(device, non_blocking=use_amp))
+        with amp_context:
+            logits = model(images.to(device, non_blocking=device.type == "cuda"))
         predicted.extend(logits.argmax(dim=1).cpu().tolist())
         expected.extend(labels.tolist())
 
@@ -285,18 +288,41 @@ def main() -> None:
     parser.add_argument("--patience", type=int, default=7)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
+    parser.add_argument(
+        "--precision",
+        choices=("auto", "float32", "float16", "bfloat16"),
+        default="auto",
+        help="Política de precisión; auto usa float16 en CUDA y float32 en CPU/MPS.",
+    )
     parser.add_argument("--max-train", type=int, default=0)
     parser.add_argument("--max-eval", type=int, default=0)
+    parser.add_argument(
+        "--selection-metric", choices=("macro_f1", "val_loss"), default="macro_f1",
+        help="Métrica de validación para seleccionar el mejor checkpoint."
+    )
+    parser.add_argument(
+        "--imbalance-strategy",
+        choices=("class_weighted", "focal_loss", "weighted_sampler", "none"),
+        default="class_weighted",
+        help="Estrategia de tratamiento del desbalance para comparar experimentos."
+    )
+    parser.add_argument("--focal-gamma", type=float, default=2.0)
+    parser.add_argument(
+        "--overwrite-output", action="store_true",
+        help="Permite reemplazar artefactos existentes en la carpeta de salida."
+    )
     args = parser.parse_args()
 
     if args.epochs < 1 or args.batch_size < 1:
         raise ValueError("Épocas y batch size deben ser mayores que cero.")
     if args.num_workers < 0:
         raise ValueError("num-workers no puede ser negativo.")
-    if args.lr <= 0 or args.patience < 1:
+    if not isfinite(args.lr) or args.lr <= 0 or args.patience < 1:
         raise ValueError("La tasa de aprendizaje y patience no son válidos.")
     if args.max_train < 0 or args.max_eval < 0:
         raise ValueError("Los límites max-train y max-eval no pueden ser negativos.")
+    if not isfinite(args.focal_gamma) or args.focal_gamma < 0:
+        raise ValueError("focal-gamma debe ser un número finito mayor o igual que cero.")
 
     train_dir = args.dataset / "train"
     test_dir = args.dataset / "test"
@@ -309,8 +335,14 @@ def main() -> None:
     set_seed(args.seed)
 
     device = choose_device(args.device)
+    precision_config = resolve_precision(device, args.precision)
     print(f"Dataset: {args.dataset}")
     print(f"Dispositivo: {device}")
+    print(
+        f"Precisión: {precision_config.precision} "
+        f"(autocast={precision_config.autocast_enabled}, "
+        f"GradScaler={precision_config.grad_scaler_enabled})"
+    )
 
     if device.type == "cuda":
         print(f"GPU: {torch.cuda.get_device_name(0)}")
@@ -370,10 +402,7 @@ def main() -> None:
             f"  {label:8s} train={train_count:5d} | test={test_count:5d}"
         )
 
-    train_loader = make_loader(
-        Subset(train_aug, train_indices.tolist()),
-        args.batch_size, True, device, args.num_workers,
-    )
+    train_subset = Subset(train_aug, train_indices.tolist())
     val_loader = make_loader(
         Subset(train_eval, val_indices.tolist()),
         args.batch_size, False, device, args.num_workers,
@@ -393,16 +422,37 @@ def main() -> None:
 
     class_weights = 1.0 / np.sqrt(counts)
     class_weights /= class_weights.mean()
-    weights_tensor = torch.tensor(
-        class_weights, dtype=torch.float32, device=device
+    weights_tensor = (
+        torch.tensor(class_weights, dtype=torch.float32, device=device)
+        if args.imbalance_strategy in {"class_weighted", "focal_loss"}
+        else None
     )
 
-    print("\nPesos por clase:")
-    for label, weight in zip(LABELS, class_weights):
-        print(f"  {label:8s} {weight:.3f}")
+    print(f"\nEstrategia de desbalance: {args.imbalance_strategy}")
+    if weights_tensor is not None:
+        for label, weight in zip(LABELS, class_weights):
+            print(f"  {label:8s} alpha={weight:.3f}")
+
+    train_sampler = None
+    if args.imbalance_strategy == "weighted_sampler":
+        sample_weights = 1.0 / counts[targets[train_indices]]
+        train_sampler = WeightedRandomSampler(
+            torch.as_tensor(sample_weights, dtype=torch.double),
+            num_samples=len(sample_weights),
+            replacement=True,
+        )
+    train_loader = make_loader(
+        train_subset, args.batch_size, True, device, args.num_workers,
+        sampler=train_sampler,
+    )
 
     model = EmotionCNN().to(device)
-    criterion = nn.CrossEntropyLoss(weight=weights_tensor)
+    if args.imbalance_strategy == "class_weighted":
+        criterion = nn.CrossEntropyLoss(weight=weights_tensor)
+    elif args.imbalance_strategy == "focal_loss":
+        criterion = FocalLoss(gamma=args.focal_gamma, alpha=weights_tensor)
+    else:
+        criterion = nn.CrossEntropyLoss()
 
     optimizer = torch.optim.AdamW(
         model.parameters(),
@@ -412,11 +462,8 @@ def main() -> None:
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode="min", factor=0.5, patience=2
     )
-    use_amp = device.type == "cuda"
-    try:
-        scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
-    except (AttributeError, TypeError):
-        scaler = torch.cuda.amp.GradScaler(enabled=use_amp)
+    use_amp = precision_config.autocast_enabled
+    scaler = create_grad_scaler(precision_config)
 
     args.output.mkdir(parents=True, exist_ok=True)
     best_path = args.output / "face_emotion_best.pth"
@@ -424,7 +471,23 @@ def main() -> None:
     onnx_path = args.output / "face_emotion.onnx"
     report_path = args.output / "training_report.json"
 
+    existing_artifacts = [best_path, final_path, onnx_path, report_path]
+    collisions = [path for path in existing_artifacts if path.exists()]
+    if collisions and not args.overwrite_output:
+        names = ", ".join(path.name for path in collisions)
+        raise FileExistsError(
+            f"Ya existen artefactos en {args.output}: {names}. "
+            "Usa otra carpeta con --output o confirma el reemplazo con --overwrite-output."
+        )
+    if collisions and args.overwrite_output:
+        for artifact in collisions:
+            artifact.unlink()
+
     best_val_loss = float("inf")
+    best_val_macro_f1 = float("-inf")
+    best_selection_value = (
+        float("-inf") if args.selection_metric == "macro_f1" else float("inf")
+    )
     best_epoch = 0
     stale_epochs = 0
     history: list[dict[str, float | int]] = []
@@ -432,11 +495,24 @@ def main() -> None:
 
     for epoch in range(1, args.epochs + 1):
         train_loss, train_acc = run_epoch(
-            model, train_loader, criterion, device, optimizer, scaler, use_amp
+            model, train_loader, criterion, device, optimizer, scaler, use_amp,
+            precision_config=precision_config,
         )
         val_loss, val_acc = run_epoch(
-            model, val_loader, criterion, device, use_amp=use_amp
+            model, val_loader, criterion, device, use_amp=use_amp,
+            precision_config=precision_config,
         )
+        val_expected, val_predicted = collect_predictions(
+            model, val_loader, device, use_amp=use_amp,
+            precision_config=precision_config,
+        )
+        val_macro_f1 = float(f1_score(
+            val_expected,
+            val_predicted,
+            labels=list(range(len(LABELS))),
+            average="macro",
+            zero_division=0,
+        ))
 
         scheduler.step(val_loss)
 
@@ -446,6 +522,7 @@ def main() -> None:
             "train_accuracy": round(train_acc, 6),
             "val_loss": round(val_loss, 6),
             "val_accuracy": round(val_acc, 6),
+            "val_macro_f1": round(val_macro_f1, 6),
             "learning_rate": optimizer.param_groups[0]["lr"],
         }
         history.append(row)
@@ -453,12 +530,29 @@ def main() -> None:
         print(
             f"Época {epoch:02d}/{args.epochs} | "
             f"train loss={train_loss:.4f} acc={train_acc:.3f} | "
-            f"val loss={val_loss:.4f} acc={val_acc:.3f} | "
+            f"val loss={val_loss:.4f} acc={val_acc:.3f} "
+            f"macro_f1={val_macro_f1:.4f} | "
             f"lr={optimizer.param_groups[0]['lr']:.6f}"
         )
 
-        if val_loss < best_val_loss:
+        selection_value = (
+            val_macro_f1 if args.selection_metric == "macro_f1" else val_loss
+        )
+        selection_mode = "max" if args.selection_metric == "macro_f1" else "min"
+        tie_value = val_loss if selection_mode == "max" else val_macro_f1
+        best_tie_value = best_val_loss if selection_mode == "max" else best_val_macro_f1
+
+        if is_better_checkpoint(
+            selection_value,
+            best_selection_value,
+            tie_value,
+            best_tie_value,
+            primary_mode=selection_mode,
+            secondary_mode="min" if selection_mode == "max" else "max",
+        ):
+            best_selection_value = selection_value
             best_val_loss = val_loss
+            best_val_macro_f1 = val_macro_f1
             best_epoch = epoch
             stale_epochs = 0
 
@@ -469,13 +563,20 @@ def main() -> None:
                 "labels": list(LABELS),
                 "epoch": epoch,
                 "val_loss": best_val_loss,
+                "val_macro_f1": best_val_macro_f1,
+                "selection_metric": args.selection_metric,
+                "selection_value": best_selection_value,
                 "seed": args.seed,
                 "config": {
                     "epochs": args.epochs,
                     "batch_size": args.batch_size,
                     "lr": args.lr,
                     "patience": args.patience,
+                    "selection_metric": args.selection_metric,
+                    "imbalance_strategy": args.imbalance_strategy,
+                    "focal_gamma": args.focal_gamma,
                     "dataset": str(args.dataset),
+                    "precision": precision_config.precision,
                 },
                 "history": history,
             }, best_path)
@@ -500,7 +601,8 @@ def main() -> None:
 
     # El conjunto de prueba se evalúa solo al finalizar.
     test_expected, test_predicted = collect_predictions(
-        model, test_loader, device, use_amp=use_amp
+        model, test_loader, device, use_amp=use_amp,
+        precision_config=precision_config,
     )
 
     test_accuracy = accuracy_score(test_expected, test_predicted)
@@ -529,6 +631,12 @@ def main() -> None:
         "test_accuracy": float(test_accuracy),
         "macro_f1": float(macro_f1),
         "best_epoch": best_epoch,
+        "best_validation_loss": float(best_val_loss),
+        "best_validation_macro_f1": float(best_val_macro_f1),
+        "selection_metric": args.selection_metric,
+        "selection_value": float(best_selection_value),
+        "imbalance_strategy": args.imbalance_strategy,
+        "focal_gamma": args.focal_gamma,
     }, final_path)
 
     # Exportación a opset 18: evita la conversión fallida a opset 12.
@@ -591,6 +699,11 @@ def main() -> None:
         },
         "best_epoch": best_epoch,
         "best_validation_loss": float(best_val_loss),
+        "best_validation_macro_f1": float(best_val_macro_f1),
+        "checkpoint_selection_metric": args.selection_metric,
+        "checkpoint_selection_value": float(best_selection_value),
+        "imbalance_strategy": args.imbalance_strategy,
+        "focal_gamma": args.focal_gamma,
         "test_accuracy": float(test_accuracy),
         "test_macro_f1": float(macro_f1),
         "test_classification_report": report,
@@ -599,14 +712,21 @@ def main() -> None:
             label: int(np.sum(np.asarray(test_expected) == i))
             for i, label in enumerate(LABELS)
         },
-        "class_weights": {
-            label: float(weight)
-            for label, weight in zip(LABELS, class_weights)
+        "class_weights": (
+            {label: float(weight) for label, weight in zip(LABELS, class_weights)}
+            if weights_tensor is not None else {}
+        ),
+        "train_class_support": {
+            label: int(counts[index]) for index, label in enumerate(LABELS)
         },
+        "sampler": "WeightedRandomSampler(replacement=True, inverse_frequency)"
+        if args.imbalance_strategy == "weighted_sampler" else None,
         "history": history,
         "elapsed_seconds": round(time.time() - start_time, 2),
         "device": str(device),
         "mixed_precision": use_amp,
+        "precision": precision_config.precision,
+        "grad_scaler_enabled": precision_config.grad_scaler_enabled,
         "batch_size": args.batch_size,
         "num_workers": args.num_workers,
         "epochs_requested": args.epochs,
@@ -647,8 +767,12 @@ def main() -> None:
                 "num_workers": args.num_workers,
                 "learning_rate": args.lr,
                 "patience": args.patience,
+                "selection_metric": args.selection_metric,
+                "imbalance_strategy": args.imbalance_strategy,
+                "focal_gamma": args.focal_gamma,
                 "device": str(device),
                 "mixed_precision": use_amp,
+                "precision": precision_config.precision,
                 "seed": args.seed,
             },
             artefactos={

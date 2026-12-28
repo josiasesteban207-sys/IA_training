@@ -1,0 +1,24 @@
+"""Local-first LLM data, model and evaluation utilities."""
+from core.llm.chat_dataset import inspect_chat_jsonl
+from core.llm.local_model import inspect_local_model
+from core.llm.memory_estimator import estimate_lora_memory
+from core.llm.model_loader import load_local_causal_lm
+from core.llm.sft_dataset import build_sft_examples, make_causal_lm_collator
+from core.llm.sft_report import summarize_sft_examples
+from core.llm.adapters import attach_lora_adapter
+from core.llm.resource_planner import build_llm_resource_plan
+from core.llm.budget import enforce_llm_resource_limits
+from core.llm.compatibility import (
+    build_model_fingerprint, inspect_lora_adapter, save_model_fingerprint, validate_adapter_base_compatibility,
+    validate_model_tokenizer_compatibility,
+)
+
+__all__ = [
+    "inspect_chat_jsonl", "inspect_local_model", "estimate_lora_memory",
+    "load_local_causal_lm", "build_sft_examples",
+    "make_causal_lm_collator", "summarize_sft_examples", "attach_lora_adapter",
+    "build_llm_resource_plan", "enforce_llm_resource_limits",
+    "build_model_fingerprint", "inspect_lora_adapter", "save_model_fingerprint",
+    "validate_adapter_base_compatibility",
+    "validate_model_tokenizer_compatibility",
+]

@@ -1,11 +1,12 @@
 # AI_TRAINER
 
-Plataforma local para preparar datasets, entrenar modelos de Machine Learning y Deep Learning, evaluar resultados y exportar modelos. Incluye un flujo especializado FER-2013 para GISAM. Consulta `PROJECT_STATUS.md` para ver el estado del proyecto y `MODEL_CARD.md` para comparar los modelos y revisar sus limitaciones.
+Plataforma multimodelo para preparar datasets, entrenar, evaluar, optimizar, registrar y exportar modelos de Machine Learning, Deep Learning y LLM. GISAM es un caso de uso, no el límite del proyecto. La arquitectura contempla ejecución local y remota supervisada, con selección automática o manual de hardware. Incluye un flujo especializado FER-2013 para GISAM. Consulta `docs/MULTIMODEL_ARCHITECTURE.md` para la arquitectura objetivo, `PROJECT_STATUS.md` para el estado del proyecto y `MODEL_CARD.md` para comparar los modelos y revisar sus limitaciones.
 
 ## Estado y alcance
 
 - ML tabular con scikit-learn.
-- Deep Learning con PyTorch y selección automática de CPU/CUDA.
+- Deep Learning con PyTorch y selección automática de CPU/CUDA/MPS.
+- Arquitectura objetivo para motores ML, Deep Learning y LLM, con ejecución local/remota desacoplada.
 - Entrenador FER-2013 de siete clases para GISAM.
 - Validación no destructiva de datasets ImageFolder.
 - Exportación ONNX y reporte de evaluación.
@@ -32,7 +33,7 @@ El comando usa wheels CUDA 13.2. Si tu controlador requiere otra variante, selec
 python -c "import torch; print(torch.__version__); print(torch.cuda.is_available()); print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
 ```
 
-Si CUDA devuelve `False`, el programa puede funcionar en CPU, pero el entrenamiento será más lento.
+Si CUDA devuelve `False`, el programa puede funcionar en CPU, pero el entrenamiento será más lento. AI_TRAINER incluye detección de hardware reutilizable en `core/runtime/device.py`; la ejecución remota está definida como etapa arquitectónica y todavía no hay un proveedor remoto conectado.
 
 ## 2. Dataset FER-2013
 

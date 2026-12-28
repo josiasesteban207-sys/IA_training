@@ -1,0 +1,27 @@
+name: Evaluation tests
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [feature/emotion-v2-evaluation]
+
+jobs:
+  evaluation:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install evaluation dependencies
+        run: python -m pip install --upgrade pip numpy scikit-learn joblib pytest psutil pillow
+      - name: Compile project Python modules
+        run: python -m compileall -q core
+      - name: Install CPU PyTorch for focal-loss tests
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - name: Run evaluation tests
+        run: python -m pytest -q tests/test_evaluation_engine.py tests/test_focal_loss.py tests/test_runtime_device.py tests/test_runtime_execution.py tests/test_runtime_torch_precision.py tests/test_storage_manager.py tests/test_training_estimator.py tests/test_engine_registry.py tests/test_ml_engine.py tests/test_dl_engine.py tests/test_resource_intelligence.py tests/test_experiment_intelligence.py tests/test_platform_governance.py tests/test_llm_foundation.py tests/test_llm_engine.py tests/test_llm_resources.py tests/test_llm_compatibility.py
