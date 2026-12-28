@@ -97,6 +97,27 @@ def test_distribution_comparison_reports_insufficient_evidence():
     assert report["sample_adequate"] is False
 
 
+def test_distribution_comparison_preserves_signal_with_insufficient_sample():
+    reference = _rows([0.05, 0.05], prefix="old")
+    current = _rows([0.95, 0.95], prefix="new")
+    report = compare_score_distributions(
+        reference, current, minimum_cases=30, bin_count=5,
+    )
+    assert report["sample_adequate"] is False
+    assert report["status"] == "distribution_shift"
+    assert report["shifted_dimensions"] == ["quality"]
+
+
+def test_consolidated_report_prioritizes_current_signal_with_insufficient_sample():
+    report = build_evaluation_drift_report(
+        _rows([0.05, 0.05], prefix="old"),
+        _rows([0.95, 0.95], prefix="new"),
+        minimum_cases=30, bin_count=5,
+    )
+    assert report["distribution_comparison"]["sample_adequate"] is False
+    assert report["overall_status"] == "review_required"
+
+
 def test_distribution_comparison_preserves_signal_when_another_dimension_is_stable():
     reference = _multi_rows([0.1] * 40, [0.5] * 40, prefix="old")
     current = _multi_rows([0.9] * 40, [0.5] * 40, prefix="new")
