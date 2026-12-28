@@ -5,12 +5,18 @@ import os
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from core.engines.contracts import TrainingRequest, TrainingResult
 from core.llm.adapters import attach_lora_adapter
+from core.llm.budget import enforce_llm_resource_limits
 from core.llm.local_model import load_local_tokenizer
 from core.llm.model_loader import load_local_causal_lm
+from core.llm.resource_planner import build_llm_resource_plan
 from core.llm.sft_dataset import build_sft_examples, make_causal_lm_collator
+from core.planning.resource_analyzer import analyze_resource_usage
+from core.telemetry.experiment_store import ExperimentTelemetryStore
+from core.telemetry.resources import ResourceMonitor
 
 
 class LocalLLMSFTEngine:
@@ -48,6 +54,26 @@ class LocalLLMSFTEngine:
             raise ValueError("target_modules debe ser una lista explícita no vacía.")
         if config.get("device", "auto") not in {"auto", "cpu", "cuda"}:
             raise ValueError("device debe ser auto, cpu o cuda.")
+        interval = config.get("telemetry_interval_seconds", 1.0)
+        if isinstance(interval, bool) or not isinstance(interval, (int, float)) or interval <= 0:
+            raise ValueError("telemetry_interval_seconds debe ser positivo.")
+
+    def plan(self, request: TrainingRequest) -> dict[str, Any]:
+        """Return a resource estimate without loading weights or starting work."""
+        self.validate(request)
+        import torch
+
+        config = request.config
+        device = config.get("device", request.target.device)
+        if device == "auto":
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        return build_llm_resource_plan(
+            config["model_dir"],
+            dict(config),
+            device=device,
+            memory_reserve_fraction=float(config.get("memory_reserve_fraction", 0.20)),
+            storage_reserve_bytes=int(config.get("storage_reserve_bytes", 1024 ** 3)),
+        )
 
     def train(self, request: TrainingRequest) -> TrainingResult:
         request.require_authorization()
@@ -64,6 +90,27 @@ class LocalLLMSFTEngine:
         model_dir = Path(str(config["model_dir"])).expanduser().resolve()
         dataset_path = Path(str(config["dataset_path"])).expanduser().resolve()
         destination = Path(str(config["artifact_dir"])).expanduser().resolve()
+        requested_device = config.get("device", request.target.device)
+        device = requested_device
+        if device == "auto":
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+        if device == "cuda" and not torch.cuda.is_available():
+            raise RuntimeError("Se solicitó CUDA, pero PyTorch no detecta una GPU utilizable.")
+
+        preflight = build_llm_resource_plan(
+            model_dir, dict(config), device=device,
+            memory_reserve_fraction=float(config.get("memory_reserve_fraction", 0.20)),
+            storage_reserve_bytes=int(config.get("storage_reserve_bytes", 1024 ** 3)),
+        )
+        enforce_llm_resource_limits(preflight, request.target.limits)
+        if preflight["status"] == "review_required" and not config.get("allow_unverified_preflight", False):
+            raise RuntimeError(
+                "Preflight LLM requiere revisión: " + "; ".join(preflight.get("reasons", [preflight.get("reason", "metadatos insuficientes")]))
+                + ". Para continuar bajo responsabilidad explícita, configura allow_unverified_preflight=True."
+            )
+        if preflight["status"] == "blocked":
+            raise MemoryError("; ".join(preflight.get("reasons", ["Recursos insuficientes."])))
+
         destination.parent.mkdir(parents=True, exist_ok=True)
         tokenizer = load_local_tokenizer(model_dir)
         if tokenizer.pad_token_id is None:
@@ -73,10 +120,6 @@ class LocalLLMSFTEngine:
         examples = build_sft_examples(
             dataset_path, tokenizer, max_length=int(config.get("max_length", 1024))
         )
-        requested_device = config.get("device", request.target.device)
-        device = requested_device
-        if device == "auto":
-            device = "cuda" if torch.cuda.is_available() else "cpu"
         model, _ = load_local_causal_lm(model_dir, device=device)
         model.config.pad_token_id = tokenizer.pad_token_id
         if bool(config.get("gradient_checkpointing", False)):
@@ -88,6 +131,8 @@ class LocalLLMSFTEngine:
             dropout=float(config.get("lora_dropout", 0.05)),
         )
         staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.staging-", dir=destination.parent))
+        observed: dict[str, Any] = {}
+        telemetry_warning = None
         try:
             args = TrainingArguments(
                 output_dir=str(staging / "trainer"),
@@ -107,28 +152,68 @@ class LocalLLMSFTEngine:
                 model=model, args=args, train_dataset=examples,
                 data_collator=make_causal_lm_collator(tokenizer),
             )
-            train_output = trainer.train()
+            monitor = ResourceMonitor(
+                storage_path=destination.parent,
+                interval_seconds=float(config.get("telemetry_interval_seconds", 1.0)),
+            )
+            monitor.start()
+            try:
+                train_output = trainer.train()
+            finally:
+                try:
+                    observed = monitor.stop()
+                except Exception as error:
+                    telemetry_warning = f"No se pudo cerrar el monitor de recursos: {type(error).__name__}"
+
             final_dir = staging / "adapter"
             trainer.model.save_pretrained(str(final_dir))
             tokenizer.save_pretrained(str(final_dir))
             if destination.exists():
                 raise FileExistsError(f"El destino apareció durante el entrenamiento: {destination}")
             os.replace(final_dir, destination)
+
+            analysis_preflight = {
+                "predicted_peak_ram_bytes": preflight["estimated_peak_memory_bytes"] if device == "cpu" else None,
+                "predicted_peak_vram_bytes": preflight["estimated_peak_memory_bytes"] if device == "cuda" else None,
+            }
+            resource_analysis = analyze_resource_usage(analysis_preflight, observed) if observed else {
+                "comparisons": {"ram": {"status": "unknown"}, "vram": {"status": "unknown"}},
+                "anomalies": [], "recommendations": ["No se obtuvo telemetría de recursos."],
+                "automated_changes": False, "storage_consumption_delta_bytes": None,
+            }
+            telemetry_path = config.get(
+                "resource_telemetry_path",
+                str(destination.parent / "telemetry" / "llm_resource_runs.jsonl"),
+            )
+            try:
+                ExperimentTelemetryStore(telemetry_path).append(
+                    request.experiment_id, "llm",
+                    {"preflight": preflight, "observed": observed, "analysis": resource_analysis},
+                )
+            except (OSError, ValueError, TypeError) as error:
+                telemetry_warning = f"No se pudo persistir telemetría: {type(error).__name__}"
+
             metrics = {
                 key: float(value) for key, value in train_output.metrics.items()
                 if isinstance(value, (int, float)) and not isinstance(value, bool)
             }
+            metadata = {
+                "method": "lora_sft", "base_model_dir_name": model_dir.name,
+                "dataset_file_name": dataset_path.name, "training_examples": len(examples),
+                "device": device, "remote_code_execution": False,
+                "network_downloads": False,
+                "loss_masking": "padding_only_full_conversation_loss",
+                "human_review_required": True,
+                "resource_preflight": preflight,
+                "resource_observed": observed,
+                "resource_analysis": resource_analysis,
+            }
+            if telemetry_warning:
+                metadata["telemetry_warning"] = telemetry_warning
             return TrainingResult(
                 experiment_id=request.experiment_id, model_family="llm",
                 status="completed", metrics=metrics, artifacts=(str(destination),),
-                metadata={
-                    "method": "lora_sft", "base_model_dir_name": model_dir.name,
-                    "dataset_file_name": dataset_path.name, "training_examples": len(examples),
-                    "device": device, "remote_code_execution": False,
-                    "network_downloads": False,
-                    "loss_masking": "padding_only_full_conversation_loss",
-                    "human_review_required": True,
-                },
+                metadata=metadata,
             )
         finally:
             shutil.rmtree(staging, ignore_errors=True)
