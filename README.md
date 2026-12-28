@@ -152,3 +152,7 @@ Consulta [docs/LLM_EVALUATION_SLICES.md](docs/LLM_EVALUATION_SLICES.md) para an�
 ## Robustez de evaluaciones LLM
 
 Consulta [docs/LLM_EVALUATION_ROBUSTNESS.md](docs/LLM_EVALUATION_ROBUSTNESS.md) para analizar estabilidad por caso, dispersión entre ejecuciones repetidas y señales de revisión humana.
+
+## Calibración y confiabilidad de puntuaciones LLM
+
+Consulta [docs/LLM_EVALUATION_CALIBRATION.md](docs/LLM_EVALUATION_CALIBRATION.md) para métricas de error frente a referencias humanas, curvas de confiabilidad, señales de sobreconfianza y subconfianza, y reportes consolidados de revisión.
