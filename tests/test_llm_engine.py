@@ -47,7 +47,7 @@ def test_llm_engine_rejects_remote_execution(tmp_path):
     request = _request(tmp_path)
     remote = TrainingRequest(
         experiment_id=request.experiment_id, model_family="llm",
-        config=request.config, target=ExecutionTarget(mode="remote"), approved=True,
+        config=request.config, target=ExecutionTarget(mode="remote", remote_profile="test-runner"), approved=True,
         data_transfer_authorized=True,
     )
     with pytest.raises(NotImplementedError):
