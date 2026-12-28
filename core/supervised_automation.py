@@ -18,7 +18,7 @@ from uuid import uuid4
 
 _ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
 _ACTION = re.compile(r"^[a-z][a-z0-9_.-]{1,63}$")
-_RISK = {"low", "medium", "high", "critical"}
+_RISK_ORDER = ("low", "medium", "high", "critical")
 _APPROVAL = {"approved", "rejected"}
 
 
@@ -80,7 +80,7 @@ class AutomationPolicy:
             raise ValueError("La política debe permitir al menos una acción.")
         if any(not isinstance(item, str) or not _ACTION.fullmatch(item) for item in self.allowed_actions):
             raise ValueError("allowed_actions contiene una acción inválida.")
-        if self.maximum_risk not in _RISK:
+        if self.maximum_risk not in _RISK_ORDER:
             raise ValueError("maximum_risk no reconocido.")
         if isinstance(self.maximum_runtime_seconds, bool) or not isinstance(self.maximum_runtime_seconds, int) or self.maximum_runtime_seconds < 1:
             raise ValueError("maximum_runtime_seconds debe ser un entero positivo.")
@@ -132,6 +132,61 @@ class ActionRequest:
         object.__setattr__(self, "parameters", _safe_parameters(self.parameters))
 
 
+def _plan_payload(plan: "ExecutionPlan") -> dict[str, Any]:
+    return {
+        "schema": "supervised_execution_plan_v1",
+        "plan_id": plan.plan_id, "policy_id": plan.policy_id,
+        "request_id": plan.request_id, "requester_id": plan.requester_id,
+        "action": plan.action, "parameters": _safe_parameters(plan.parameters),
+        "risk": plan.risk, "idempotency_key": plan.idempotency_key,
+        "created_at": _utc(plan.created_at, "created_at").isoformat(),
+        "dry_run": True,
+    }
+
+
+def _valid_plan(plan: "ExecutionPlan") -> bool:
+    try:
+        for value, label in (
+            (plan.plan_id, "plan_id"), (plan.policy_id, "policy_id"),
+            (plan.request_id, "request_id"), (plan.requester_id, "requester_id"),
+            (plan.idempotency_key, "idempotency_key"),
+        ):
+            _id(value, label)
+        if not isinstance(plan.action, str) or not _ACTION.fullmatch(plan.action):
+            return False
+        if plan.risk not in _RISK_ORDER:
+            return False
+        return hmac.compare_digest(plan.plan_hash, _canonical_hash(_plan_payload(plan)))
+    except (TypeError, ValueError):
+        return False
+
+
+def _approval_payload(approval: "HumanApproval") -> dict[str, Any]:
+    return {
+        "schema": "supervised_human_approval_v1",
+        "approval_id": approval.approval_id, "plan_id": approval.plan_id,
+        "plan_hash": approval.plan_hash, "reviewer_id": approval.reviewer_id,
+        "decision": approval.decision, "reason_code": approval.reason_code,
+        "created_at": _utc(approval.created_at, "created_at").isoformat(),
+        "expires_at": _utc(approval.expires_at, "expires_at").isoformat(),
+    }
+
+
+def _valid_approval(approval: "HumanApproval") -> bool:
+    try:
+        _id(approval.approval_id, "approval_id")
+        _id(approval.reviewer_id, "reviewer_id")
+        if approval.decision not in _APPROVAL:
+            return False
+        if not isinstance(approval.reason_code, str) or not _ACTION.fullmatch(approval.reason_code):
+            return False
+        return hmac.compare_digest(
+            approval.approval_hash, _canonical_hash(_approval_payload(approval))
+        )
+    except (TypeError, ValueError):
+        return False
+
+
 @dataclass(frozen=True)
 class ExecutionPlan:
     plan_id: str
@@ -159,7 +214,7 @@ def create_dry_run_plan(
         raise PermissionError("La política está deshabilitada.")
     if request.action not in policy.allowed_actions:
         raise PermissionError("La acción no está permitida por la política.")
-    if _RISK.index(request.risk) > _RISK.index(policy.maximum_risk):
+    if _RISK_ORDER.index(request.risk) > _RISK.index(policy.maximum_risk):
         raise PermissionError("El riesgo solicitado supera el máximo de la política.")
     created = _utc(now or datetime.now(timezone.utc), "now")
     payload = {
@@ -209,6 +264,8 @@ def record_human_approval(
     """Record a reviewer decision; requester cannot approve their own plan."""
     if not isinstance(plan, ExecutionPlan):
         raise TypeError("plan debe ser ExecutionPlan.")
+    if not _valid_plan(plan):
+        raise ValueError("El plan no supera la verificación de integridad.")
     reviewer = _id(reviewer_id, "reviewer_id")
     if reviewer == plan.requester_id:
         raise PermissionError("El solicitante no puede aprobar su propia acción.")
@@ -274,6 +331,8 @@ def execute_approved_plan(
         raise TypeError("plan y policy deben usar sus tipos de contrato.")
     if not isinstance(ledger, ExecutionLedger):
         raise TypeError("ledger debe ser ExecutionLedger.")
+    if not _valid_plan(plan):
+        raise PermissionError("El plan fue alterado o no supera la verificación de integridad.")
     if not policy.enabled or plan.policy_id != policy.policy_id:
         raise PermissionError("La política no está activa o no corresponde al plan.")
     if plan.action not in policy.allowed_actions or _RISK.index(plan.risk) > _RISK.index(policy.maximum_risk):
@@ -282,6 +341,8 @@ def execute_approved_plan(
         if not isinstance(approval, HumanApproval):
             raise PermissionError("Se requiere aprobación humana explícita.")
         current = _utc(now or datetime.now(timezone.utc), "now")
+        if not _valid_approval(approval):
+            raise PermissionError("La aprobación no supera la verificación de integridad.")
         if approval.plan_id != plan.plan_id or not hmac.compare_digest(approval.plan_hash, plan.plan_hash):
             raise PermissionError("La aprobación no corresponde exactamente a este plan.")
         if approval.decision != "approved" or current >= approval.expires_at:
