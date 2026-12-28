@@ -8,8 +8,16 @@ from typing import Any, Sequence
 _TOKEN_PATTERN = re.compile(r"\w+", flags=re.UNICODE)
 
 
-def _tokens(value: str) -> list[str]:
+def tokenize_text(value: str) -> list[str]:
+    """Normalize text into Unicode-aware lexical tokens."""
+    if not isinstance(value, str):
+        raise TypeError("value debe ser texto.")
     return _TOKEN_PATTERN.findall(value.casefold())
+
+
+def _tokens(value: str) -> list[str]:
+    """Backward-compatible internal alias."""
+    return tokenize_text(value)
 
 
 def evaluate_text_pairs(predictions: Sequence[str], references: Sequence[str]) -> dict[str, Any]:
@@ -23,9 +31,9 @@ def evaluate_text_pairs(predictions: Sequence[str], references: Sequence[str]) -
     exact = 0
     true_positive = predicted_total = reference_total = 0
     for prediction, reference in zip(predictions, references):
-        if _tokens(prediction) == _tokens(reference):
+        if tokenize_text(prediction) == tokenize_text(reference):
             exact += 1
-        predicted_tokens, reference_tokens = _tokens(prediction), _tokens(reference)
+        predicted_tokens, reference_tokens = tokenize_text(prediction), tokenize_text(reference)
         overlap = sum((Counter(predicted_tokens) & Counter(reference_tokens)).values())
         true_positive += overlap
         predicted_total += len(predicted_tokens)
