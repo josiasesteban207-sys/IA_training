@@ -7,6 +7,7 @@ import argparse
 from contextlib import nullcontext
 import json
 import random
+from math import isfinite
 import time
 from pathlib import Path
 from typing import Any
@@ -310,12 +311,12 @@ def main() -> None:
         raise ValueError("Épocas y batch size deben ser mayores que cero.")
     if args.num_workers < 0:
         raise ValueError("num-workers no puede ser negativo.")
-    if args.lr <= 0 or args.patience < 1:
+    if not isfinite(args.lr) or args.lr <= 0 or args.patience < 1:
         raise ValueError("La tasa de aprendizaje y patience no son válidos.")
     if args.max_train < 0 or args.max_eval < 0:
         raise ValueError("Los límites max-train y max-eval no pueden ser negativos.")
-    if args.focal_gamma < 0:
-        raise ValueError("focal-gamma debe ser mayor o igual que cero.")
+    if not isfinite(args.focal_gamma) or args.focal_gamma < 0:
+        raise ValueError("focal-gamma debe ser un número finito mayor o igual que cero.")
 
     train_dir = args.dataset / "train"
     test_dir = args.dataset / "test"
@@ -689,6 +690,11 @@ def main() -> None:
             {label: float(weight) for label, weight in zip(LABELS, class_weights)}
             if weights_tensor is not None else {}
         ),
+        "train_class_support": {
+            label: int(counts[index]) for index, label in enumerate(LABELS)
+        },
+        "sampler": "WeightedRandomSampler(replacement=True, inverse_frequency)"
+        if args.imbalance_strategy == "weighted_sampler" else None,
         "history": history,
         "elapsed_seconds": round(time.time() - start_time, 2),
         "device": str(device),
