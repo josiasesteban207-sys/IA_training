@@ -144,7 +144,17 @@ def analyze_evaluation_regressions(
     if isinstance(minimum_cases, bool) or not isinstance(minimum_cases, int) or minimum_cases < 2:
         raise ValueError("minimum_cases debe ser entero >= 2.")
 
-    if isinstance(thresholds, Mapping):
+    if isinstance(thresholds, Mapping) and thresholds.get("schema") == "llm_evaluation_thresholds_v1":
+        if thresholds.get("evaluator_id") != evaluator_id:
+            raise ValueError("Los umbrales históricos deben usar el mismo evaluator_id.")
+        threshold_dimensions = thresholds.get("dimensions")
+        if not isinstance(threshold_dimensions, Mapping) or set(threshold_dimensions) != dimensions:
+            raise ValueError("Los umbrales históricos deben incluir exactamente todas las dimensiones.")
+        limits = {
+            name: _finite_unit(threshold_dimensions[name].get("threshold"), f"thresholds.{name}.threshold")
+            for name in dimensions
+        }
+    elif isinstance(thresholds, Mapping):
         if set(thresholds) != dimensions:
             raise ValueError("thresholds debe incluir exactamente todas las dimensiones.")
         limits = {name: _finite_unit(value, f"thresholds.{name}") for name, value in thresholds.items()}
