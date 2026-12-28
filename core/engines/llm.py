@@ -10,7 +10,7 @@ from typing import Any
 
 from core.engines.contracts import TrainingRequest, TrainingResult
 from core.llm.adapters import attach_lora_adapter
-from core.llm.compatibility import validate_model_tokenizer_compatibility
+from core.llm.compatibility import save_model_fingerprint, validate_model_tokenizer_compatibility
 from core.llm.budget import enforce_llm_resource_limits
 from core.llm.local_model import load_local_tokenizer
 from core.llm.model_loader import load_local_causal_lm
@@ -177,6 +177,9 @@ class LocalLLMSFTEngine:
             final_dir = staging / "adapter"
             trainer.model.save_pretrained(str(final_dir))
             tokenizer.save_pretrained(str(final_dir))
+            base_fingerprint = save_model_fingerprint(
+                model_dir, final_dir / "base_model_fingerprint.json"
+            )
             if destination.exists():
                 raise FileExistsError(f"El destino apareció durante el entrenamiento: {destination}")
             os.replace(final_dir, destination)
@@ -214,6 +217,7 @@ class LocalLLMSFTEngine:
                 "network_downloads": False,
                 "loss_masking": "assistant_tokens_only",
                 "model_tokenizer_compatibility": compatibility,
+                "base_model_fingerprint": base_fingerprint["fingerprint"],
                 "assistant_loss_mask_required": True,
                 "human_review_required": True,
                 "resource_preflight": preflight,
