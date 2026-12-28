@@ -190,3 +190,25 @@ def test_policy_can_disable_human_approval_only_explicitly():
     )
     assert record["success"] is True
     assert record["approval_id"] is None
+
+
+def test_execution_rejects_mutated_plan_parameters():
+    from dataclasses import replace
+
+    selected_policy, plan, approval = plan_and_approval()
+    plan.parameters["dataset"] = "tampered"
+    with pytest.raises(PermissionError, match="integridad"):
+        execute_approved_plan(
+            plan, selected_policy, approval, FakeAdapter(), ExecutionLedger(), now=NOW,
+        )
+
+
+def test_execution_rejects_forged_approval_fields():
+    from dataclasses import replace
+
+    selected_policy, plan, approval = plan_and_approval()
+    forged = replace(approval, decision="rejected")
+    with pytest.raises(PermissionError, match="integridad"):
+        execute_approved_plan(
+            plan, selected_policy, forged, FakeAdapter(), ExecutionLedger(), now=NOW,
+        )
