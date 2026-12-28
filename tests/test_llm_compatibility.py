@@ -3,7 +3,7 @@ import json
 import pytest
 
 from core.llm.compatibility import (
-    inspect_lora_adapter,
+    build_model_fingerprint, inspect_lora_adapter, save_model_fingerprint,
     validate_adapter_base_compatibility,
     validate_model_tokenizer_compatibility,
 )
@@ -91,3 +91,64 @@ def test_adapter_architecture_mismatch_is_rejected():
     info = {"base_model_name_or_path": "local", "base_model_type": "other"}
     with pytest.raises(ValueError, match="model_type"):
         validate_adapter_base_compatibility(info, Model.config)
+
+
+
+def test_model_fingerprint_is_deterministic_and_detects_weight_changes(tmp_path):
+    model_dir = tmp_path / "base"
+    model_dir.mkdir()
+    (model_dir / "config.json").write_text('{"model_type":"test"}', encoding="utf-8")
+    (model_dir / "model.safetensors").write_bytes(b"weights-v1")
+
+    first = build_model_fingerprint(model_dir)
+    second = build_model_fingerprint(model_dir)
+    assert first["fingerprint"] == second["fingerprint"]
+    assert first["file_count"] == 2
+
+    (model_dir / "model.safetensors").write_bytes(b"weights-v2")
+    third = build_model_fingerprint(model_dir)
+    assert third["fingerprint"] != first["fingerprint"]
+
+
+def test_model_fingerprint_skips_symlinks_and_requires_weights(tmp_path):
+    model_dir = tmp_path / "base"
+    model_dir.mkdir()
+    (model_dir / "config.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="pesos"):
+        build_model_fingerprint(model_dir)
+
+    (model_dir / "model.bin").write_bytes(b"weights")
+    outside = tmp_path / "outside.bin"
+    outside.write_bytes(b"outside")
+    try:
+        (model_dir / "external.bin").symlink_to(outside)
+    except OSError:
+        pass
+    report = build_model_fingerprint(model_dir)
+    assert all(item["path"] != "external.bin" for item in report["files"])
+
+
+def test_save_and_verify_adapter_base_fingerprint(tmp_path):
+    model_dir = tmp_path / "base"
+    model_dir.mkdir()
+    (model_dir / "config.json").write_text("{}", encoding="utf-8")
+    (model_dir / "pytorch_model.bin").write_bytes(b"base-weights")
+    adapter_dir = _adapter(tmp_path / "adapter")
+    fingerprint = save_model_fingerprint(
+        model_dir, adapter_dir / "base_model_fingerprint.json"
+    )
+    info = inspect_lora_adapter(adapter_dir)
+    assert info["base_model_fingerprint"]["fingerprint"] == fingerprint["fingerprint"]
+    result = validate_adapter_base_compatibility(info, Model.config, model_dir)
+    assert result["fingerprint_status"] == "matched"
+
+    (model_dir / "pytorch_model.bin").write_bytes(b"changed-weights")
+    with pytest.raises(ValueError, match="SHA-256"):
+        validate_adapter_base_compatibility(info, Model.config, model_dir)
+
+
+def test_adapter_with_missing_fingerprint_cannot_claim_verified_base(tmp_path):
+    adapter_dir = _adapter(tmp_path / "adapter")
+    info = inspect_lora_adapter(adapter_dir)
+    with pytest.raises(ValueError, match="huella"):
+        validate_adapter_base_compatibility(info, Model.config, tmp_path)
