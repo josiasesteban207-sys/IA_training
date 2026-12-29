@@ -6,7 +6,8 @@ Missing, non-finite, boolean, out-of-range, and non-numeric values are not
 treated as evidence that the system is idle.
 
 CPU and RAM utilization must be finite percentages in the range 0–100.
-Available system RAM and free GPU VRAM must be finite, non-negative values.
+Available system RAM and free GPU VRAM must be finite, non-negative values
+that do not exceed their corresponding measured total capacity.
 A stale hardware-profile RAM snapshot is never used as a substitute for current
 available-RAM telemetry during capacity planning.
 ML and DL capacity require valid CPU and RAM utilization below 90% and
