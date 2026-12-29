@@ -205,3 +205,41 @@ def test_job_rejects_configuration_values_that_cannot_be_deep_copied():
             "classification", "CNN", "PyTorch", "dataset",
             {"epochs": 1, "extension": Uncopyable()},
         )
+
+
+def test_checkpoint_registration_rolls_back_when_atomic_replace_fails(tmp_path, monkeypatch):
+    manager = CheckpointManager(tmp_path)
+    manager.registrar("job-a", 1, {"loss": 0.8}, "epoch-1.pt")
+    original_manifest = manager.manifest_path.read_bytes()
+
+    def fail_replace(source, destination):
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr("core.checkpoint_manager.os.replace", fail_replace)
+    with pytest.raises(OSError, match="simulated replace failure"):
+        manager.registrar("job-a", 2, {"loss": 0.4}, "epoch-2.pt")
+
+    assert [item.epoch for item in manager.obtener("job-a")] == [1]
+    assert manager.manifest_path.read_bytes() == original_manifest
+    assert list(tmp_path.glob(".checkpoints-*.tmp")) == []
+
+
+def test_best_checkpoint_selection_rolls_back_when_atomic_replace_fails(tmp_path, monkeypatch):
+    manager = CheckpointManager(tmp_path)
+    manager.registrar("job-a", 1, {"loss": 0.8}, "epoch-1.pt")
+    manager.registrar("job-a", 2, {"loss": 0.4}, "epoch-2.pt")
+    manager.establecer_mejor("job-a", 1)
+    original_manifest = manager.manifest_path.read_bytes()
+
+    def fail_replace(source, destination):
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr("core.checkpoint_manager.os.replace", fail_replace)
+    with pytest.raises(OSError, match="simulated replace failure"):
+        manager.establecer_mejor("job-a", 2)
+
+    checkpoints = manager.obtener("job-a")
+    assert [item.es_mejor for item in checkpoints] == [True, False]
+    assert manager.obtener_mejor("job-a").epoch == 1
+    assert manager.manifest_path.read_bytes() == original_manifest
+    assert list(tmp_path.glob(".checkpoints-*.tmp")) == []
