@@ -192,3 +192,16 @@ def test_job_rejects_integer_metrics_that_overflow_float():
     manager.iniciar(job.id)
     with pytest.raises(ValueError, match="finita"):
         manager.actualizar_progreso(job.id, 1, {"loss": 10**10000})
+
+
+def test_job_rejects_configuration_values_that_cannot_be_deep_copied():
+    class Uncopyable:
+        def __deepcopy__(self, memo):
+            raise RuntimeError("copy is disabled")
+
+    manager = TrainingJobManager()
+    with pytest.raises(ValueError, match="copiarse de forma segura"):
+        manager.crear_job(
+            "classification", "CNN", "PyTorch", "dataset",
+            {"epochs": 1, "extension": Uncopyable()},
+        )
