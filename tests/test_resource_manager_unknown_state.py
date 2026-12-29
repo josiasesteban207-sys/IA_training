@@ -64,7 +64,9 @@ def test_cpu_usage_rejects_invalid_percentages(monkeypatch, cpu_value):
 def test_memory_usage_rejects_invalid_percent_but_keeps_valid_available_ram(monkeypatch):
     gib = 1024 ** 3
     fake_psutil = SimpleNamespace(
-        virtual_memory=lambda: SimpleNamespace(percent=float("nan"), available=6 * gib)
+        virtual_memory=lambda: SimpleNamespace(
+            percent=float("nan"), total=16 * gib, available=6 * gib
+        )
     )
     monkeypatch.setitem(__import__("sys").modules, "psutil", fake_psutil)
 
