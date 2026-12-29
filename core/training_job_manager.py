@@ -1,10 +1,7 @@
-"""Thread-safe legacy training job state machine.
-
-This compatibility manager is intentionally in-memory. Durable supervised
-workflow execution is implemented separately by the runtime execution ledger.
-"""
+"""Thread-safe legacy training job state machine with defensive snapshots."""
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
@@ -40,18 +37,34 @@ class TrainingJob:
 
 
 class TrainingJobManager:
-    """Manage legacy job metadata without launching or retrying training."""
+    """Manage in-memory job metadata; never launches or retries training."""
 
     def __init__(self):
-        self.jobs: dict[int, TrainingJob] = {}
-        self.contador = 0
+        self._jobs: dict[int, TrainingJob] = {}
+        self._contador = 0
         self._lock = threading.RLock()
+
+    @property
+    def jobs(self) -> dict[int, TrainingJob]:
+        with self._lock:
+            return deepcopy(self._jobs)
+
+    @property
+    def contador(self) -> int:
+        with self._lock:
+            return self._contador
 
     @staticmethod
     def _text(value: Any, name: str) -> str:
         if not isinstance(value, str) or not value.strip():
             raise ValueError(f"{name} debe ser un texto no vacío.")
         return value.strip()
+
+    @staticmethod
+    def _job_id(value: Any) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise ValueError("job_id debe ser un entero positivo.")
+        return value
 
     @staticmethod
     def _metrics(values: dict[str, Any] | None) -> dict[str, float]:
@@ -63,50 +76,61 @@ class TrainingJobManager:
         for key, value in values.items():
             if not isinstance(key, str) or not key.strip():
                 raise ValueError("Cada nombre de métrica debe ser texto no vacío.")
+            normalized_key = key.strip()
+            if normalized_key in result:
+                raise ValueError(f"Nombre de métrica duplicado: {normalized_key!r}.")
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"La métrica {key!r} debe ser numérica.")
             number = float(value)
             if not math.isfinite(number):
                 raise ValueError(f"La métrica {key!r} debe ser finita.")
-            result[key.strip()] = number
+            result[normalized_key] = number
         return result
 
-    def crear_job(self, tipo, modelo, framework, dataset, configuracion):
-        if not isinstance(configuracion, dict):
-            raise ValueError("configuracion debe ser un diccionario.")
-        config = dict(configuracion)
-        epochs = config.get("epochs", 1)
-        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs <= 0:
-            raise ValueError("configuracion['epochs'] debe ser un entero positivo.")
-        with self._lock:
-            job = TrainingJob(
-                id=self.contador + 1,
-                tipo=self._text(tipo, "tipo"),
-                modelo=self._text(modelo, "modelo"),
-                framework=self._text(framework, "framework"),
-                dataset=self._text(dataset, "dataset"),
-                configuracion=config,
-                epoch_total=epochs,
-            )
-            self.jobs[job.id] = job
-            self.contador = job.id
-            return job
-
     def _get(self, job_id: int) -> TrainingJob:
-        job = self.jobs.get(job_id)
+        key = self._job_id(job_id)
+        job = self._jobs.get(key)
         if job is None:
             raise ValueError("Job no encontrado.")
         return job
 
-    def iniciar(self, job_id):
+    def crear_job(self, tipo, modelo, framework, dataset, configuracion) -> TrainingJob:
+        if not isinstance(configuracion, dict):
+            raise ValueError("configuracion debe ser un diccionario.")
+        config = deepcopy(configuracion)
+        epochs = config.get("epochs", 1)
+        if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs <= 0:
+            raise ValueError("configuracion['epochs'] debe ser un entero positivo.")
+
+        fields = {
+            "tipo": self._text(tipo, "tipo"),
+            "modelo": self._text(modelo, "modelo"),
+            "framework": self._text(framework, "framework"),
+            "dataset": self._text(dataset, "dataset"),
+        }
+        with self._lock:
+            job = TrainingJob(
+                id=self._contador + 1,
+                tipo=fields["tipo"],
+                modelo=fields["modelo"],
+                framework=fields["framework"],
+                dataset=fields["dataset"],
+                configuracion=config,
+                epoch_total=epochs,
+            )
+            self._jobs[job.id] = job
+            self._contador = job.id
+            return deepcopy(job)
+
+    def iniciar(self, job_id: int) -> TrainingJob:
         with self._lock:
             job = self._get(job_id)
             if job.estado not in (JobStatus.PENDIENTE, JobStatus.PAUSADO):
                 raise ValueError("El job no puede iniciarse en su estado actual.")
             job.estado = JobStatus.EJECUTANDO
-            return job
+            return deepcopy(job)
 
-    def actualizar_progreso(self, job_id, epoch, metricas=None):
+    def actualizar_progreso(self, job_id: int, epoch: int, metricas=None) -> TrainingJob:
         if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
             raise ValueError("epoch debe ser un entero no negativo.")
         normalized = self._metrics(metricas)
@@ -119,9 +143,9 @@ class TrainingJobManager:
             job.epoch_actual = epoch
             job.progreso = epoch / job.epoch_total * 100.0
             job.metricas.update(normalized)
-            return job
+            return deepcopy(job)
 
-    def completar(self, job_id):
+    def completar(self, job_id: int) -> TrainingJob:
         with self._lock:
             job = self._get(job_id)
             if job.estado is not JobStatus.EJECUTANDO:
@@ -130,25 +154,27 @@ class TrainingJobManager:
                 raise RuntimeError("No se puede completar un job antes de alcanzar epoch_total.")
             job.estado = JobStatus.COMPLETADO
             job.progreso = 100.0
-            return job
+            return deepcopy(job)
 
-    def pausar(self, job_id):
+    def pausar(self, job_id: int) -> TrainingJob:
         with self._lock:
             job = self._get(job_id)
             if job.estado is not JobStatus.EJECUTANDO:
                 raise ValueError("El job no está ejecutándose.")
             job.estado = JobStatus.PAUSADO
-            return job
+            return deepcopy(job)
 
-    def cancelar(self, job_id):
+    def cancelar(self, job_id: int) -> TrainingJob:
         with self._lock:
             job = self._get(job_id)
             if job.estado not in (JobStatus.PENDIENTE, JobStatus.EJECUTANDO, JobStatus.PAUSADO):
                 raise RuntimeError("Solo se puede cancelar un job pendiente o activo.")
             job.estado = JobStatus.CANCELADO
-            return job
+            return deepcopy(job)
 
-    def registrar_error(self, job_id, error):
+    def registrar_error(self, job_id: int, error: Any) -> TrainingJob:
+        if error is None:
+            raise ValueError("El error no puede estar vacío.")
         message = str(error).strip()
         if not message:
             raise ValueError("El error no puede estar vacío.")
@@ -158,12 +184,12 @@ class TrainingJobManager:
                 raise RuntimeError("Solo se puede registrar un error en un job activo.")
             job.estado = JobStatus.ERROR
             job.error = message
-            return job
+            return deepcopy(job)
 
-    def obtener(self, job_id):
+    def obtener(self, job_id: int) -> TrainingJob:
         with self._lock:
-            return self.jobs.get(job_id)
+            return deepcopy(self._get(job_id))
 
-    def listar(self):
+    def listar(self) -> list[TrainingJob]:
         with self._lock:
-            return [self.jobs[key] for key in sorted(self.jobs)]
+            return [deepcopy(self._jobs[key]) for key in sorted(self._jobs)]
