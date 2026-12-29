@@ -126,15 +126,14 @@ class ResourceManager:
 
         ram_capacity = self._nonnegative(ram_available)
         has_ram_capacity = ram_capacity is not None and ram_capacity > 0.0
-        can_ml = (
-            cpu_usage is not None and ram_usage is not None
-            and cpu_usage < 90.0 and ram_usage < 90.0
-            and has_ram_capacity
-        )
+        has_cpu_headroom = cpu_usage is not None and cpu_usage < 90.0
+        has_ram_headroom = ram_usage is not None and ram_usage < 90.0
+        can_ml = has_cpu_headroom and has_ram_headroom and has_ram_capacity
         free_vram = self._nonnegative(vram_available)
         gpu_load = self._percentage(gpu_usage) if gpu_usage is not None else None
         can_dl = (
-            gpu_available and has_ram_capacity
+            gpu_available and has_cpu_headroom and has_ram_headroom
+            and has_ram_capacity
             and free_vram is not None and free_vram >= 2.0
             and (gpu_usage is None or (gpu_load is not None and gpu_load < 90.0))
         )
