@@ -51,7 +51,7 @@ def test_resource_monitor_handles_unavailable_sensors_without_fake_zeroes(monkey
     assert snapshot.cpu_percent is None
     assert snapshot.ram_percent is None
     assert snapshot.disk_free_gb is None
-    assert snapshot.estado_general is ResourceLevel.LOW
+    assert snapshot.estado_general is ResourceLevel.UNKNOWN
 
 
 def test_scheduler_preserves_critical_level_and_uses_measured_vram():
@@ -89,7 +89,7 @@ def test_scheduler_does_not_claim_training_capacity_when_metrics_are_unknown():
 
     assert not status.puede_ml
     assert not status.puede_dl
-    assert status.nivel_recursos is SchedulerLevel.BAJO
+    assert status.nivel_recursos is SchedulerLevel.DESCONOCIDO
 
 
 def test_decidir_nivel_critical_threshold_is_not_overwritten():
@@ -107,3 +107,7 @@ def test_decidir_nivel_critical_threshold_is_not_overwritten():
     )
 
     assert ResourceScheduler.decidir_nivel(status) is SchedulerLevel.CRITICO
+
+
+def test_monitor_distinguishes_unknown_from_low_pressure():
+    assert ResourceMonitor.evaluar_estado_general(None, None, None) is ResourceLevel.UNKNOWN
