@@ -1,0 +1,24 @@
+name: Legacy resource manager tests
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [rebuild/resource-manager]
+
+jobs:
+  resource-manager:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip pytest
+      - name: Compile resource manager
+        run: python -m compileall -q core/resource_manager.py
+      - name: Run resource manager regression tests
+        run: python -m pytest -q tests/test_resource_manager_compat.py
