@@ -125,3 +125,37 @@ def test_planner_blocks_when_current_available_ram_is_invalid(free_ram):
         TrainingPlanner(engine, CaptureStrategy()).crear_plan(
             "clasificacion", "modelo", 1000
         )
+
+
+@pytest.mark.parametrize(
+    ("training_type", "framework", "device", "vram"),
+    [
+        ("ml", "pytorch", "cpu", 0.0),
+        ("dl", "scikit-learn", "cuda", 8.0),
+        ("dl", "tensorflow", "cuda", 8.0),
+    ],
+)
+def test_strategy_rejects_incompatible_training_framework(
+    training_type, framework, device, vram
+):
+    planner = TrainingStrategyPlanner()
+    with pytest.raises(ValueError, match="requiere framework"):
+        planner.crear_estrategia(
+            training_type, framework, "modelo", device, vram, 12.0, 8, 100
+        )
+
+
+def test_strategy_accepts_supported_ml_framework_pair():
+    result = TrainingStrategyPlanner().crear_estrategia(
+        "ml", "scikit-learn", "modelo", "cpu", 0.0, 12.0, 8, 100
+    )
+    assert result.tipo_entrenamiento == "ml"
+    assert result.framework == "scikit-learn"
+
+
+def test_strategy_accepts_supported_dl_framework_pair():
+    result = TrainingStrategyPlanner().crear_estrategia(
+        "dl", "pytorch", "modelo", "cuda", 8.0, 12.0, 8, 100
+    )
+    assert result.tipo_entrenamiento == "dl"
+    assert result.framework == "pytorch"
