@@ -48,7 +48,7 @@ class ResourceStatus:
     ram_disponible_gb: float | None
     gpu_disponible: bool
     gpu_uso: float | None
-    vram_disponible_gb: float
+    vram_disponible_gb: float | None
     puede_ml: bool
     puede_dl: bool
     puede_hibrido: bool
@@ -104,12 +104,13 @@ class ResourceScheduler:
         vram_used = resources["vram_used_gb"]
 
         vram_available = (
-            max(0.0, float(vram_total) - float(vram_used or 0.0))
-            if vram_total is not None else 0.0
+            max(0.0, float(vram_total) - float(vram_used))
+            if vram_total is not None and vram_used is not None else None
         )
         can_ml = cpu is not None and ram is not None and cpu < 90 and ram < 90
         can_dl = (
             gpu_available
+            and vram_available is not None
             and vram_available >= 2.0
             and (gpu_usage is None or gpu_usage < 90)
         )
@@ -125,8 +126,8 @@ class ResourceScheduler:
             recommendations.append("La memoria RAM disponible puede ser insuficiente.")
         if not gpu_available:
             recommendations.append("No se detectó un runtime CUDA disponible.")
-        elif vram_total is None:
-            recommendations.append("No se pudo medir la VRAM; capacidad DL no confirmada.")
+        elif vram_available is None:
+            recommendations.append("No se pudo medir la VRAM libre; capacidad DL no confirmada.")
         elif vram_available < 2.0:
             recommendations.append("La VRAM disponible es inferior al mínimo orientativo de 2 GB.")
 
