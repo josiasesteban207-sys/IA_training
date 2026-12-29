@@ -1,150 +1,45 @@
+"""Persistent source catalog compatible with the original SourceManager API."""
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from datetime import datetime
-from urllib.parse import urlparse
+
+from core.knowledge.knowledge_database import KnowledgeDatabase
 
 
 @dataclass
 class Source:
-
     url: str
-
     titulo: str
-
     tipo: str
-
     autoridad: float
-
     confiabilidad: float
-
-    fecha_agregada: str = field(
-
-        default_factory=lambda:
-        datetime.now().isoformat()
-
-    )
+    fecha_agregada: str = field(default_factory=datetime.now().isoformat)
 
 
 class SourceManager:
+    def __init__(self, database_path="data/ai_trainer.db"):
+        self.db = KnowledgeDatabase(database_path)
 
-    def __init__(self):
-
-        self.sources = []
-
-    def agregar(
-
-        self,
-
-        url,
-
-        titulo,
-
-        tipo,
-
-        autoridad,
-
-        confiabilidad
-
-    ):
-
-        fuente = Source(
-
-            url=url,
-
-            titulo=titulo,
-
-            tipo=tipo,
-
-            autoridad=autoridad,
-
-            confiabilidad=confiabilidad
-
+    def agregar(self, url, titulo, tipo, autoridad, confiabilidad):
+        self.db.agregar_fuente(
+            url=url, titulo=titulo, tipo=tipo, autoridad=autoridad,
+            confiabilidad=confiabilidad, fecha=None,
         )
-
-        self.sources.append(
-
-            fuente
-
-        )
-
-        print(
-
-            "\nFuente agregada:"
-
-        )
-
-        print(
-
-            fuente.titulo
-
-        )
+        return self.db.obtener_fuente(url)
 
     def listar(self):
+        sources = self.db.listar_fuentes()
+        print("\\nFUENTES REGISTRADAS")
+        print("=" * 50)
+        for source in sources:
+            _, url, title, kind, authority, reliability, date, author = source
+            print(f"\\n{title}")
+            print(f"URL: {url}")
+            print(f"Tipo: {kind}")
+            print(f"Autoridad: {authority}")
+            print(f"Confiabilidad: {reliability}")
+        return sources
 
-        print(
-
-            "\nFUENTES REGISTRADAS"
-
-        )
-
-        print(
-
-            "=" * 50
-
-        )
-
-        for fuente in self.sources:
-
-            print(
-
-                f"\n📌 {fuente.titulo}"
-
-            )
-
-            print(
-
-                f"🌐 {fuente.url}"
-
-            )
-
-            print(
-
-                f"Tipo: {fuente.tipo}"
-
-            )
-
-            print(
-
-                f"Autoridad: "
-                f"{fuente.autoridad}"
-
-            )
-
-            print(
-
-                f"Confiabilidad: "
-                f"{fuente.confiabilidad}"
-
-            )
-
-    def obtener_fuentes_validas(
-
-        self,
-
-        minimo=0.70
-
-    ):
-
-        return [
-
-            fuente
-
-            for fuente in self.sources
-
-            if (
-
-                fuente.confiabilidad
-                >= minimo
-
-            )
-
-        ]
+    def obtener_fuentes_validas(self, minimo=0.70):
+        return self.db.listar_fuentes(minimo_confiabilidad=minimo)
