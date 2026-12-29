@@ -90,6 +90,47 @@ def test_gpu_usage_does_not_publish_invalid_free_vram(monkeypatch, free_bytes):
     assert ResourceManager._gpu_usage() == (True, None, None)
 
 
+def test_cuda_detection_is_preserved_when_vram_telemetry_fails(monkeypatch):
+    def fail_mem_get_info(device):
+        raise RuntimeError("CUDA telemetry temporarily unavailable")
+
+    fake_torch = SimpleNamespace(
+        cuda=SimpleNamespace(
+            is_available=lambda: True,
+            current_device=lambda: 0,
+            mem_get_info=fail_mem_get_info,
+        )
+    )
+    monkeypatch.setitem(__import__("sys").modules, "torch", fake_torch)
+
+    assert ResourceManager._gpu_usage() == (True, None, None)
+
+
+def test_cuda_detection_is_preserved_when_current_device_fails(monkeypatch):
+    def fail_current_device():
+        raise RuntimeError("CUDA device query failed")
+
+    fake_torch = SimpleNamespace(
+        cuda=SimpleNamespace(
+            is_available=lambda: True,
+            current_device=fail_current_device,
+            mem_get_info=lambda device: (4 * 1024 ** 3, 8 * 1024 ** 3),
+        )
+    )
+    monkeypatch.setitem(__import__("sys").modules, "torch", fake_torch)
+
+    assert ResourceManager._gpu_usage() == (True, None, None)
+
+
+def test_cuda_unavailable_is_still_reported_as_unavailable(monkeypatch):
+    fake_torch = SimpleNamespace(
+        cuda=SimpleNamespace(is_available=lambda: False)
+    )
+    monkeypatch.setitem(__import__("sys").modules, "torch", fake_torch)
+
+    assert ResourceManager._gpu_usage() == (False, None, None)
+
+
 def test_invalid_free_vram_never_confirms_dl_capacity(monkeypatch):
     monkeypatch.setattr(ResourceManager, "_cpu_usage", staticmethod(lambda: 10.0))
     monkeypatch.setattr(
