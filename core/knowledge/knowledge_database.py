@@ -1,398 +1,55 @@
-import sqlite3
+"""Compatibility facade for persistent knowledge, evidence and research data."""
+from __future__ import annotations
 
 from pathlib import Path
 
+from core.knowledge.store import KnowledgeStore
+
 
 class KnowledgeDatabase:
-
-    def __init__(
-
-        self,
-
-        database_path="data/ai_trainer.db"
-
-    ):
-
-        self.database_path = Path(
-
-            database_path
-
-        )
-
-        self.database_path.parent.mkdir(
-
-            parents=True,
-
-            exist_ok=True
-
-        )
-
-        self.connection = (
-
-            sqlite3.connect(
-
-                self.database_path
-
-            )
-
-        )
-
-        self.crear_tablas()
-
-    # =====================================
-    # CREAR TABLAS
-    # =====================================
-
-    def crear_tablas(self):
-
-        cursor = (
-
-            self.connection.cursor()
-
-        )
-
-        # FUENTES
-
-        cursor.execute("""
-
-            CREATE TABLE IF NOT EXISTS sources (
-
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-                url TEXT UNIQUE NOT NULL,
-
-                titulo TEXT NOT NULL,
-
-                tipo TEXT,
-
-                autoridad REAL,
-
-                confiabilidad REAL,
-
-                fecha TEXT
-
-            )
-
-        """)
-
-        # EVIDENCIAS
-
-        cursor.execute("""
-
-            CREATE TABLE IF NOT EXISTS evidences (
-
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-                source_id INTEGER,
-
-                titulo TEXT,
-
-                resumen TEXT,
-
-                relevancia REAL,
-
-                fecha TEXT,
-
-                FOREIGN KEY (
-
-                    source_id
-
-                )
-
-                REFERENCES sources(id)
-
-            )
-
-        """)
-
-        # INVESTIGACIONES
-
-        cursor.execute("""
-
-            CREATE TABLE IF NOT EXISTS research (
-
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-                objetivo TEXT NOT NULL,
-
-                tipo_datos TEXT,
-
-                dominio TEXT,
-
-                fecha TEXT,
-
-                estado TEXT
-
-            )
-
-        """)
-
-        # RECOMENDACIONES
-
-        cursor.execute("""
-
-            CREATE TABLE IF NOT EXISTS recommendations (
-
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-
-                research_id INTEGER,
-
-                modelo TEXT,
-
-                framework TEXT,
-
-                confianza REAL,
-
-                motivo TEXT,
-
-                fecha TEXT,
-
-                FOREIGN KEY (
-
-                    research_id
-
-                )
-
-                REFERENCES research(id)
-
-            )
-
-        """)
-
-        self.connection.commit()
-
-    # =====================================
-    # AGREGAR FUENTE
-    # =====================================
+    def __init__(self, database_path: str | Path = "data/ai_trainer.db"):
+        self.database_path = Path(database_path)
+        self.store = KnowledgeStore(self.database_path)
+
+    def crear_tablas(self) -> None:
+        self.store._initialize()
 
     def agregar_fuente(
-
-        self,
-
-        url,
-
-        titulo,
-
-        tipo,
-
-        autoridad,
-
-        confiabilidad,
-
-        fecha
-
-    ):
-
-        cursor = (
-
-            self.connection.cursor()
-
+        self, url, titulo, tipo, autoridad, confiabilidad, fecha, autor=None
+    ) -> int:
+        return self.store.agregar_fuente(
+            url=url, titulo=titulo, tipo=tipo, autoridad=autoridad,
+            confiabilidad=confiabilidad, fecha=fecha, autor=autor,
         )
 
-        cursor.execute("""
+    def obtener_fuente(self, url):
+        return self.store.obtener_fuente(url)
 
-            INSERT OR IGNORE INTO sources (
+    def listar_fuentes(self, minimo_confiabilidad=None):
+        return self.store.listar_fuentes(minimo_confiabilidad)
 
-                url,
-
-                titulo,
-
-                tipo,
-
-                autoridad,
-
-                confiabilidad,
-
-                fecha
-
-            )
-
-            VALUES (?, ?, ?, ?, ?, ?)
-
-        """, (
-
-            url,
-
-            titulo,
-
-            tipo,
-
-            autoridad,
-
-            confiabilidad,
-
-            fecha
-
-        ))
-
-        self.connection.commit()
-
-    # =====================================
-    # OBTENER FUENTE
-    # =====================================
-
-    def obtener_fuente(
-
-        self,
-
-        url
-
+    def agregar_evidencia(
+        self, titulo, url, tipo, resumen, relevancia, fuente_validada, fecha=None
     ):
-
-        cursor = (
-
-            self.connection.cursor()
-
+        return self.store.agregar_evidencia(
+            titulo, url, tipo, resumen, relevancia, fuente_validada, fecha
         )
 
-        cursor.execute("""
+    def obtener_evidencias(self, solo_validas=False, ordenar_relevancia=False):
+        return self.store.obtener_evidencias(solo_validas, ordenar_relevancia)
 
-            SELECT *
-
-            FROM sources
-
-            WHERE url = ?
-
-        """, (
-
-            url,
-
-        ))
-
-        return cursor.fetchone()
-
-    # =====================================
-    # AGREGAR INVESTIGACIÓN
-    # =====================================
-
-    def agregar_investigacion(
-
-        self,
-
-        objetivo,
-
-        tipo_datos,
-
-        dominio,
-
-        fecha,
-
-        estado
-
-    ):
-
-        cursor = (
-
-            self.connection.cursor()
-
+    def agregar_investigacion(self, objetivo, tipo_datos, dominio, fecha, estado):
+        return self.store.agregar_investigacion(
+            objetivo, tipo_datos, dominio, fecha, estado
         )
-
-        cursor.execute("""
-
-            INSERT INTO research (
-
-                objetivo,
-
-                tipo_datos,
-
-                dominio,
-
-                fecha,
-
-                estado
-
-            )
-
-            VALUES (?, ?, ?, ?, ?)
-
-        """, (
-
-            objetivo,
-
-            tipo_datos,
-
-            dominio,
-
-            fecha,
-
-            estado
-
-        ))
-
-        self.connection.commit()
-
-        return cursor.lastrowid
-
-    # =====================================
-    # AGREGAR RECOMENDACIÓN
-    # =====================================
 
     def agregar_recomendacion(
-
-        self,
-
-        research_id,
-
-        modelo,
-
-        framework,
-
-        confianza,
-
-        motivo,
-
-        fecha
-
+        self, research_id, modelo, framework, confianza, motivo, fecha
     ):
-
-        cursor = (
-
-            self.connection.cursor()
-
+        return self.store.agregar_recomendacion(
+            research_id, modelo, framework, confianza, motivo, fecha
         )
 
-        cursor.execute("""
-
-            INSERT INTO recommendations (
-
-                research_id,
-
-                modelo,
-
-                framework,
-
-                confianza,
-
-                motivo,
-
-                fecha
-
-            )
-
-            VALUES (?, ?, ?, ?, ?, ?)
-
-        """, (
-
-            research_id,
-
-            modelo,
-
-            framework,
-
-            confianza,
-
-            motivo,
-
-            fecha
-
-        ))
-
-        self.connection.commit()
-
-    # =====================================
-    # CERRAR BASE
-    # =====================================
-
-    def cerrar(self):
-
-        self.connection.close()
+    def cerrar(self) -> None:
+        # Connections are scoped to individual operations and closed immediately.
+        return None

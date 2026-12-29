@@ -1,125 +1,33 @@
+"""Compatibility facade for the canonical knowledge SQLite store."""
+from __future__ import annotations
+
 import sqlite3
 from pathlib import Path
 
+from core.knowledge.store import KnowledgeStore
+
 
 class Database:
+    def __init__(self, db_path: str | Path = "data/ai_trainer.db"):
+        self.db_path = str(db_path)
+        self.store = KnowledgeStore(self.db_path)
 
-    def __init__(self, db_path="data/ai_trainer.db"):
+    def conectar(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.db_path, timeout=30)
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA busy_timeout = 30000")
+        return connection
 
-        self.db_path = db_path
-
-        Path(db_path).parent.mkdir(
-            parents=True,
-            exist_ok=True
-        )
-
-        self.crear_tablas()
-
-    def conectar(self):
-
-        return sqlite3.connect(
-            self.db_path
-        )
-
-    def crear_tablas(self):
-
-        with self.conectar() as conexion:
-
-            cursor = conexion.cursor()
-
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS fuentes (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    titulo TEXT NOT NULL,
-                    url TEXT UNIQUE NOT NULL,
-                    autor TEXT,
-                    fecha TEXT,
-                    tema TEXT NOT NULL,
-                    puntuacion INTEGER,
-                    nivel TEXT,
-                    estado TEXT NOT NULL,
-                    fecha_registro
-                    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                )
-            """)
-
-            conexion.commit()
+    def crear_tablas(self) -> None:
+        self.store._initialize()
 
     def guardar_fuente(
-        self,
-        titulo,
-        url,
-        autor,
-        fecha,
-        tema,
-        puntuacion,
-        nivel,
-        estado
-    ):
+        self, titulo, url, autor, fecha, tema, puntuacion, nivel, estado
+    ) -> bool:
+        return self.store.guardar_revision(
+            titulo=titulo, url=url, autor=autor, fecha=fecha, tema=tema,
+            puntuacion=puntuacion, nivel=nivel, estado=estado,
+        )
 
-        with self.conectar() as conexion:
-
-            cursor = conexion.cursor()
-
-            try:
-
-                cursor.execute("""
-                    INSERT INTO fuentes (
-                        titulo,
-                        url,
-                        autor,
-                        fecha,
-                        tema,
-                        puntuacion,
-                        nivel,
-                        estado
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    titulo,
-                    url,
-                    autor,
-                    fecha,
-                    tema,
-                    puntuacion,
-                    nivel,
-                    estado
-                ))
-
-                conexion.commit()
-
-                return True
-
-            except sqlite3.IntegrityError:
-
-                print(
-                    "⚠️ La fuente ya existe."
-                )
-
-                return False
-
-    def obtener_fuentes(
-        self,
-        tema=None
-    ):
-
-        with self.conectar() as conexion:
-
-            cursor = conexion.cursor()
-
-            if tema:
-
-                cursor.execute("""
-                    SELECT *
-                    FROM fuentes
-                    WHERE tema = ?
-                """, (tema,))
-
-            else:
-
-                cursor.execute("""
-                    SELECT *
-                    FROM fuentes
-                """)
-
-            return cursor.fetchall()
+    def obtener_fuentes(self, tema=None):
+        return self.store.obtener_fuentes(tema)
