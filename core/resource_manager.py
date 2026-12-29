@@ -68,10 +68,9 @@ class ResourceManager:
             )
             return usage, available_gb
         except (ImportError, OSError, RuntimeError, AttributeError, TypeError, ValueError, OverflowError):
-            available = self._nonnegative(
-                getattr(self.hardware, "ram_disponible_gb", None)
-            )
-            return None, available
+            # A hardware-profile snapshot may be stale; it is not a substitute
+            # for a current available-RAM measurement during capacity planning.
+            return None, None
 
     @staticmethod
     def _gpu_usage() -> tuple[bool, float | None, float | None]:
