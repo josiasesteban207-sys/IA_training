@@ -18,6 +18,7 @@ class ResourceLevel(Enum):
     MODERATE = "moderate"
     HIGH = "high"
     CRITICAL = "critical"
+    UNKNOWN = "unknown"
 
 
 @dataclass
@@ -117,6 +118,8 @@ class ResourceMonitor:
         gpu_percent: float | None,
     ) -> ResourceLevel:
         values = [value for value in (cpu_percent, ram_percent, gpu_percent) if value is not None]
+        if not values:
+            return ResourceLevel.UNKNOWN
         if any(value >= 95 for value in values):
             return ResourceLevel.CRITICAL
         if any(value >= 80 for value in values):
@@ -134,6 +137,8 @@ class ResourceMonitor:
             recommendations.append("La carga de recursos es alta.")
         elif snapshot.estado_general is ResourceLevel.MODERATE:
             recommendations.append("La carga de recursos es moderada.")
+        elif snapshot.estado_general is ResourceLevel.UNKNOWN:
+            recommendations.append("No hay métricas suficientes para determinar el nivel de carga.")
         else:
             recommendations.append("No se detecta una carga elevada en las métricas disponibles.")
 
