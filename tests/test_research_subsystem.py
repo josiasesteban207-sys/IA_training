@@ -88,7 +88,7 @@ def test_researcher_uses_query_engine_and_deduplicates_results():
     results = researcher.investigar("image classification", dominio="agriculture")
 
     assert len(results) == 5
-    assert len({item.url for item in results}) == 4
+    assert len({item.url for item in results}) == len(results)
 
 
 def test_researcher_rejects_empty_topic():
