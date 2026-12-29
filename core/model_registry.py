@@ -69,6 +69,8 @@ class ModelRegistry:
             return
         try:
             payload = json.loads(self.registry_path.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("El catálogo persistido debe ser un objeto JSON.")
             if payload.get("schema_version") != self.SCHEMA_VERSION:
                 raise ValueError("Versión de esquema de ModelRegistry no compatible.")
             records = payload.get("models")
@@ -83,7 +85,7 @@ class ModelRegistry:
                 loaded[record.id] = record
             self.modelos = loaded
             self.contador = max(loaded, default=0)
-        except (OSError, json.JSONDecodeError, TypeError, KeyError) as error:
+        except (OSError, json.JSONDecodeError, TypeError, KeyError, AttributeError) as error:
             raise ValueError(f"No se pudo cargar el catálogo de modelos: {error}") from error
 
     def _persist(self) -> None:
@@ -123,9 +125,9 @@ class ModelRegistry:
         ruta_modelo: str | None = None,
     ) -> ModelRecord:
         with self._lock:
-            self.contador += 1
+            next_id = self.contador + 1
             record = ModelRecord(
-                id=self.contador,
+                id=next_id,
                 nombre=self._validate_text(nombre, "nombre"),
                 framework=self._validate_text(framework, "framework"),
                 arquitectura=self._validate_text(arquitectura, "arquitectura"),
@@ -135,11 +137,13 @@ class ModelRegistry:
                 ruta_modelo=str(ruta_modelo) if ruta_modelo is not None else None,
             )
             self.modelos[record.id] = record
+            previous_counter = self.contador
+            self.contador = next_id
             try:
                 self._persist()
             except OSError:
                 self.modelos.pop(record.id, None)
-                self.contador -= 1
+                self.contador = previous_counter
                 raise
             return record
 
