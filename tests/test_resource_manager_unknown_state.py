@@ -52,3 +52,52 @@ def test_level_uses_any_valid_observed_percentage(values, expected):
 
 def test_invalid_measurement_does_not_override_a_valid_measurement():
     assert ResourceManager._level(float("nan"), 35.0, None) == "disponible"
+
+
+@pytest.mark.parametrize("cpu_value", [float("nan"), float("inf"), -1.0, 101.0, True])
+def test_cpu_usage_rejects_invalid_percentages(monkeypatch, cpu_value):
+    fake_psutil = SimpleNamespace(cpu_percent=lambda interval: cpu_value)
+    monkeypatch.setitem(__import__("sys").modules, "psutil", fake_psutil)
+    assert ResourceManager._cpu_usage() is None
+
+
+def test_memory_usage_rejects_invalid_percent_but_keeps_valid_available_ram(monkeypatch):
+    gib = 1024 ** 3
+    fake_psutil = SimpleNamespace(
+        virtual_memory=lambda: SimpleNamespace(percent=float("nan"), available=6 * gib)
+    )
+    monkeypatch.setitem(__import__("sys").modules, "psutil", fake_psutil)
+
+    usage, available = ResourceManager(SimpleNamespace())._memory_usage()
+
+    assert usage is None
+    assert available == 6.0
+
+
+@pytest.mark.parametrize("free_bytes", [float("nan"), float("inf"), -1, True])
+def test_gpu_usage_does_not_publish_invalid_free_vram(monkeypatch, free_bytes):
+    fake_torch = SimpleNamespace(
+        cuda=SimpleNamespace(
+            is_available=lambda: True,
+            current_device=lambda: 0,
+            mem_get_info=lambda device: (free_bytes, 8 * 1024 ** 3),
+        )
+    )
+    monkeypatch.setitem(__import__("sys").modules, "torch", fake_torch)
+
+    assert ResourceManager._gpu_usage() == (True, None, None)
+
+
+def test_invalid_free_vram_never_confirms_dl_capacity(monkeypatch):
+    monkeypatch.setattr(ResourceManager, "_cpu_usage", staticmethod(lambda: 10.0))
+    monkeypatch.setattr(
+        ResourceManager, "_memory_usage", lambda self: (20.0, 8.0)
+    )
+    monkeypatch.setattr(
+        ResourceManager, "_gpu_usage", staticmethod(lambda: (True, None, float("inf")))
+    )
+
+    status = ResourceManager(SimpleNamespace()).analizar()
+
+    assert status.puede_dl is False
+    assert status.vram_disponible_gb == float("inf")
