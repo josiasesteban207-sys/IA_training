@@ -17,6 +17,7 @@ class SchedulerLevel(Enum):
     MEDIO = "medio"
     ALTO = "alto"
     CRITICO = "critico"
+    DESCONOCIDO = "desconocido"
 
 
 class SchedulerAction(Enum):
@@ -86,6 +87,8 @@ class ResourceScheduler:
             return SchedulerLevel.CRITICO
         if any(value >= 80 for value in observed):
             return SchedulerLevel.ALTO
+        if not observed:
+            return SchedulerLevel.DESCONOCIDO
         if resource_status.puede_ml or resource_status.puede_dl:
             return SchedulerLevel.MEDIO
         return SchedulerLevel.BAJO
@@ -147,6 +150,8 @@ class ResourceScheduler:
         status = self.calculo()
         if status.nivel_recursos is SchedulerLevel.CRITICO:
             status.recomendaciones.append("Estado crítico: no iniciar nuevas tareas intensivas.")
+        elif status.nivel_recursos is SchedulerLevel.DESCONOCIDO:
+            status.recomendaciones.append("Nivel de carga desconocido: no hay sensores suficientes.")
         elif status.nivel_recursos is SchedulerLevel.ALTO:
             status.recomendaciones.append("La carga actual es alta.")
         elif status.puede_ml or status.puede_dl:
