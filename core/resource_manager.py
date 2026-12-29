@@ -82,23 +82,36 @@ class ResourceManager:
     def _gpu_usage() -> tuple[bool, float | None, float | None]:
         try:
             import torch
-            if not torch.cuda.is_available():
-                return False, None, None
+        except ImportError:
+            return False, None, None
+
+        try:
+            cuda_available = torch.cuda.is_available()
+        except (RuntimeError, OSError, AttributeError, TypeError, ValueError):
+            return False, None, None
+
+        if not cuda_available:
+            return False, None, None
+
+        # CUDA was positively detected. A later telemetry failure means that
+        # VRAM is unknown, not that the CUDA device disappeared.
+        try:
             device = torch.cuda.current_device()
             free_bytes, total_bytes = torch.cuda.mem_get_info(device)
-            free_bytes = ResourceManager._nonnegative(free_bytes)
-            total_bytes = ResourceManager._nonnegative(total_bytes)
-            if (
-                free_bytes is None or total_bytes is None
-                or total_bytes <= 0.0 or free_bytes > total_bytes
-            ):
-                return True, None, None
-            free_gb = free_bytes / (1024 ** 3)
-            if not math.isfinite(free_gb):
-                return True, None, None
-            return True, None, free_gb
-        except (ImportError, RuntimeError, OSError, AttributeError, TypeError, ValueError, OverflowError):
-            return False, None, None
+        except (RuntimeError, OSError, AttributeError, TypeError, ValueError, OverflowError):
+            return True, None, None
+
+        free_bytes = ResourceManager._nonnegative(free_bytes)
+        total_bytes = ResourceManager._nonnegative(total_bytes)
+        if (
+            free_bytes is None or total_bytes is None
+            or total_bytes <= 0.0 or free_bytes > total_bytes
+        ):
+            return True, None, None
+        free_gb = free_bytes / (1024 ** 3)
+        if not math.isfinite(free_gb):
+            return True, None, None
+        return True, None, free_gb
 
     @staticmethod
     def _level(cpu: float | None, ram: float | None, gpu: float | None) -> str:
