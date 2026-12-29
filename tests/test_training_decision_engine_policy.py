@@ -89,3 +89,9 @@ def test_high_resource_pressure_adds_warning():
 def test_target_precision_rejects_integer_that_overflows_float():
     with pytest.raises(ValueError, match="precision_objetivo"):
         engine().decidir("clasificacion", 100, precision_objetivo=10**10000)
+
+
+@pytest.mark.parametrize("level", [None, "", "unknown-level", "critical-ish"])
+def test_unrecognized_resource_levels_fail_closed(level):
+    with pytest.raises(RuntimeError, match="desconocido o no reconocido"):
+        engine(level=level).decidir("clasificacion", 3000)
