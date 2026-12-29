@@ -115,9 +115,14 @@ class ResourceManager:
         return "disponible"
 
     def analizar(self) -> ResourceStatus:
-        cpu_usage = self._cpu_usage()
+        cpu_usage = self._percentage(self._cpu_usage())
         ram_usage, ram_available = self._memory_usage()
+        ram_usage = self._percentage(ram_usage)
+        ram_available = self._nonnegative(ram_available)
         gpu_available, gpu_usage, vram_available = self._gpu_usage()
+        gpu_available = gpu_available is True
+        gpu_usage = self._percentage(gpu_usage)
+        vram_available = self._nonnegative(vram_available)
         level = self._level(cpu_usage, ram_usage, gpu_usage)
 
         ram_capacity = self._nonnegative(ram_available)
