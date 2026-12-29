@@ -56,13 +56,25 @@ class TrainingPlanner:
         else:
             gpu_vram = 0.0
 
-        available_ram = getattr(resources, "ram_disponible_gb", None)
-        if (
-            isinstance(available_ram, bool)
-            or not isinstance(available_ram, Real)
-            or available_ram < 0
+        available_ram = None
+        for candidate in (
+            getattr(resources, "ram_disponible_gb", None),
+            getattr(hardware, "ram_disponible_gb", None),
         ):
-            available_ram = getattr(hardware, "ram_disponible_gb", 0.0)
+            if isinstance(candidate, bool) or not isinstance(candidate, Real):
+                continue
+            try:
+                numeric_ram = float(candidate)
+            except (OverflowError, TypeError, ValueError):
+                continue
+            if math.isfinite(numeric_ram) and numeric_ram > 0.0:
+                available_ram = numeric_ram
+                break
+
+        if available_ram is None:
+            raise RuntimeError(
+                "Planificación bloqueada: no se pudo confirmar RAM disponible válida."
+            )
 
         estrategia = self.strategy_planner.crear_estrategia(
             tipo_entrenamiento=decision.tipo_entrenamiento,
