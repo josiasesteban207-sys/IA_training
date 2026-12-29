@@ -142,3 +142,28 @@ def test_memory_usage_does_not_fall_back_to_stale_hardware_snapshot(monkeypatch)
 
     assert usage is None
     assert available is None
+
+
+@pytest.mark.parametrize(
+    ("cpu_usage", "ram_usage"),
+    [
+        (None, 20.0),
+        (95.0, 20.0),
+        (20.0, None),
+        (20.0, 95.0),
+    ],
+)
+def test_dl_requires_confirmed_cpu_and_ram_headroom(monkeypatch, cpu_usage, ram_usage):
+    monkeypatch.setattr(
+        ResourceManager, "_cpu_usage", staticmethod(lambda: cpu_usage)
+    )
+    monkeypatch.setattr(
+        ResourceManager, "_memory_usage", lambda self: (ram_usage, 8.0)
+    )
+    monkeypatch.setattr(
+        ResourceManager, "_gpu_usage", staticmethod(lambda: (True, None, 8.0))
+    )
+
+    status = ResourceManager(SimpleNamespace()).analizar()
+
+    assert status.puede_dl is False
