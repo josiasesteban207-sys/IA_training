@@ -81,7 +81,10 @@ class TrainingJobManager:
                 raise ValueError(f"Nombre de métrica duplicado: {normalized_key!r}.")
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"La métrica {key!r} debe ser numérica.")
-            number = float(value)
+            try:
+                number = float(value)
+            except OverflowError as error:
+                raise ValueError(f"La métrica {key!r} debe ser finita.") from error
             if not math.isfinite(number):
                 raise ValueError(f"La métrica {key!r} debe ser finita.")
             result[normalized_key] = number
