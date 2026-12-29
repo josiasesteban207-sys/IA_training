@@ -43,11 +43,22 @@ class SourceValidator:
         candidate = (parsed.hostname or "").rstrip(".")
         return bool(candidate) and (host == candidate or host.endswith("." + candidate))
 
+    @classmethod
+    def _is_trusted_host(cls, host: str) -> bool:
+        for suffix in cls.TRUSTED_SUFFIXES:
+            if suffix.startswith("."):
+                if host.endswith(suffix):
+                    return True
+            elif host == suffix or host.endswith("." + suffix):
+                return True
+        return False
+
     def validar(self, source: Source) -> ValidationResult:
         reasons: list[str] = []
         score = 0
 
-        parsed = urlparse(source.url.strip() if isinstance(source.url, str) else "")
+        raw_url = source.url.strip() if isinstance(source.url, str) else ""
+        parsed = urlparse(raw_url)
         host = (parsed.hostname or "").lower().rstrip(".")
         valid_url = (
             parsed.scheme in {"http", "https"}
@@ -86,13 +97,16 @@ class SourceValidator:
         if not allowlisted:
             reasons.append("El dominio no está incluido en la lista permitida.")
 
-        if source.autor and source.autor.strip():
+        has_author = isinstance(source.autor, str) and bool(source.autor.strip())
+        has_date = isinstance(source.fecha, str) and bool(source.fecha.strip())
+
+        if has_author:
             score += 20
             reasons.append("La fuente identifica a su autor.")
         elif self.policy.exigir_autor:
             reasons.append("Falta el autor requerido por la política.")
 
-        if source.fecha and source.fecha.strip():
+        if has_date:
             score += 15
             reasons.append("La fuente incluye una fecha.")
         elif self.policy.exigir_fecha:
@@ -104,9 +118,7 @@ class SourceValidator:
         elif self.policy.exigir_referencias:
             reasons.append("Faltan las referencias requeridas por la política.")
 
-        trusted = any(
-            host.endswith(suffix) for suffix in self.TRUSTED_SUFFIXES
-        )
+        trusted = self._is_trusted_host(host)
         if trusted:
             score += 30
             reasons.append("El dominio pertenece a una categoría prioritaria.")
@@ -118,8 +130,8 @@ class SourceValidator:
             reasons.append("El dominio cumple la lista permitida.")
 
         missing_required = (
-            (self.policy.exigir_autor and not source.autor)
-            or (self.policy.exigir_fecha and not source.fecha)
+            (self.policy.exigir_autor and not has_author)
+            or (self.policy.exigir_fecha and not has_date)
             or (self.policy.exigir_referencias and not source.tiene_referencias)
         )
         approved = (
