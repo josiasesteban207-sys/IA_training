@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from core.dataset_profiler import DatasetProfiler
 from core.dataset_preparation import DatasetPreparationEngine
@@ -86,8 +87,7 @@ def test_profiler_counts_classes_below_train_test_split(tmp_path):
     root = tmp_path / "images"
     (root / "train" / "cats").mkdir(parents=True)
     (root / "test" / "dogs").mkdir(parents=True)
-    # Opaque readable bytes are enough for this test's class-folder accounting.
-    (root / "train" / "cats" / "one.bin").write_bytes(b"one")
-    (root / "test" / "dogs" / "two.bin").write_bytes(b"two")
+    Image.new("RGB", (2, 2)).save(root / "train" / "cats" / "one.png")
+    Image.new("RGB", (2, 2)).save(root / "test" / "dogs" / "two.png")
     profile = DatasetProfiler().analizar(root)
-    assert profile.clases == {}
+    assert profile.clases == {"cats": 1, "dogs": 1}
