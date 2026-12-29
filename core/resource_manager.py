@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
+from numbers import Real
 from typing import Any
 
 
@@ -28,21 +29,49 @@ class ResourceManager:
         self.hardware = hardware_profile
 
     @staticmethod
+    def _percentage(value: Any) -> float | None:
+        if isinstance(value, bool) or not isinstance(value, Real):
+            return None
+        try:
+            numeric = float(value)
+        except (OverflowError, TypeError, ValueError):
+            return None
+        return numeric if math.isfinite(numeric) and 0.0 <= numeric <= 100.0 else None
+
+    @staticmethod
+    def _nonnegative(value: Any) -> float | None:
+        if isinstance(value, bool) or not isinstance(value, Real):
+            return None
+        try:
+            numeric = float(value)
+        except (OverflowError, TypeError, ValueError):
+            return None
+        return numeric if math.isfinite(numeric) and numeric >= 0.0 else None
+
+    @staticmethod
     def _cpu_usage() -> float | None:
         try:
             import psutil
-            return float(psutil.cpu_percent(interval=0.1))
-        except (ImportError, OSError, RuntimeError):
+            return ResourceManager._percentage(psutil.cpu_percent(interval=0.1))
+        except (ImportError, OSError, RuntimeError, AttributeError, TypeError, ValueError):
             return None
 
     def _memory_usage(self) -> tuple[float | None, float | None]:
         try:
             import psutil
             memory = psutil.virtual_memory()
-            return float(memory.percent), float(memory.available / (1024 ** 3))
-        except (ImportError, OSError, RuntimeError, AttributeError):
-            available = getattr(self.hardware, "ram_disponible_gb", None)
-            return None, float(available) if isinstance(available, (int, float)) else None
+            usage = self._percentage(getattr(memory, "percent", None))
+            available_bytes = self._nonnegative(getattr(memory, "available", None))
+            available_gb = (
+                available_bytes / (1024 ** 3)
+                if available_bytes is not None else None
+            )
+            return usage, available_gb
+        except (ImportError, OSError, RuntimeError, AttributeError, TypeError, ValueError, OverflowError):
+            available = self._nonnegative(
+                getattr(self.hardware, "ram_disponible_gb", None)
+            )
+            return None, available
 
     @staticmethod
     def _gpu_usage() -> tuple[bool, float | None, float | None]:
@@ -51,9 +80,15 @@ class ResourceManager:
             if not torch.cuda.is_available():
                 return False, None, None
             device = torch.cuda.current_device()
-            free_bytes, total_bytes = torch.cuda.mem_get_info(device)
-            return True, None, float(free_bytes / (1024 ** 3))
-        except (ImportError, RuntimeError, OSError, AttributeError):
+            free_bytes, _total_bytes = torch.cuda.mem_get_info(device)
+            free_bytes = ResourceManager._nonnegative(free_bytes)
+            if free_bytes is None:
+                return True, None, None
+            free_gb = free_bytes / (1024 ** 3)
+            if not math.isfinite(free_gb):
+                return True, None, None
+            return True, None, free_gb
+        except (ImportError, RuntimeError, OSError, AttributeError, TypeError, ValueError, OverflowError):
             return False, None, None
 
     @staticmethod
@@ -90,9 +125,12 @@ class ResourceManager:
             and cpu_usage < 90 and ram_usage < 90
         )
         can_dl = (
-            gpu_available and vram_available is not None
-            and vram_available >= 2.0
-            and (gpu_usage is None or gpu_usage < 90)
+            gpu_available
+            and self._nonnegative(vram_available) is not None
+            and math.isfinite(float(vram_available))
+            and float(vram_available) >= 2.0
+            and (gpu_usage is None or self._percentage(gpu_usage) is not None
+                 and float(gpu_usage) < 90.0)
         )
         # Hybrid training remains intentionally unavailable.
         can_hybrid = False
