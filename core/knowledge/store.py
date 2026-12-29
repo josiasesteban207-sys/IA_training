@@ -1,9 +1,10 @@
 """Canonical SQLite knowledge store with an idempotent legacy migration."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from pathlib import Path
 import sqlite3
-from typing import Any
+from typing import Any, Iterator
 
 
 class KnowledgeStore:
@@ -20,6 +21,18 @@ class KnowledgeStore:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("PRAGMA busy_timeout = 30000")
         return connection
+
+    @contextmanager
+    def _session(self) -> Iterator[sqlite3.Connection]:
+        connection = self._connect()
+        try:
+            yield connection
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
     @staticmethod
     def _ensure_columns(connection: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
@@ -165,7 +178,7 @@ class KnowledgeStore:
             raise ValueError("La URL de la fuente es obligatoria.")
         if not isinstance(titulo, str) or not titulo.strip():
             raise ValueError("El título de la fuente es obligatorio.")
-        with self._connect() as connection:
+        with self._session() as connection:
             connection.execute("""
                 INSERT INTO sources(url, titulo, tipo, autoridad, confiabilidad, fecha, autor)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -187,7 +200,7 @@ class KnowledgeStore:
         tema: str, puntuacion: int, nivel: str, estado: str,
     ) -> bool:
         source_id = self.agregar_fuente(url, titulo, fecha=fecha, autor=autor)
-        with self._connect() as connection:
+        with self._session() as connection:
             cursor = connection.execute("""
                 INSERT OR IGNORE INTO source_reviews(
                     source_id, tema, puntuacion, nivel, estado
@@ -206,11 +219,11 @@ class KnowledgeStore:
             query += " WHERE sr.tema = ?"
             parameters = (tema,)
         query += " ORDER BY sr.id"
-        with self._connect() as connection:
+        with self._session() as connection:
             return [tuple(row) for row in connection.execute(query, parameters)]
 
     def obtener_fuente(self, url: str) -> tuple[Any, ...] | None:
-        with self._connect() as connection:
+        with self._session() as connection:
             row = connection.execute("""
                 SELECT id, url, titulo, tipo, autoridad, confiabilidad, fecha, autor
                 FROM sources WHERE url = ?
@@ -227,7 +240,7 @@ class KnowledgeStore:
             query += " WHERE confiabilidad >= ?"
             parameters = (minimo_confiabilidad,)
         query += " ORDER BY id"
-        with self._connect() as connection:
+        with self._session() as connection:
             return [tuple(row) for row in connection.execute(query, parameters)]
 
     def agregar_evidencia(
@@ -235,7 +248,7 @@ class KnowledgeStore:
         relevancia: float, fuente_validada: bool, fecha: str | None = None,
     ) -> int:
         source_id = self.agregar_fuente(url=url, titulo=titulo, tipo=tipo)
-        with self._connect() as connection:
+        with self._session() as connection:
             cursor = connection.execute("""
                 INSERT INTO evidences(
                     source_id, titulo, resumen, relevancia, fecha, fuente_validada, tipo
@@ -257,14 +270,14 @@ class KnowledgeStore:
         if solo_validas:
             query += " WHERE e.fuente_validada = 1"
         query += " ORDER BY e.relevancia DESC, e.id" if ordenar_relevancia else " ORDER BY e.id"
-        with self._connect() as connection:
+        with self._session() as connection:
             return [tuple(row) for row in connection.execute(query)]
 
     def agregar_investigacion(
         self, objetivo: str, tipo_datos: str | None, dominio: str | None,
         fecha: str | None, estado: str | None,
     ) -> int:
-        with self._connect() as connection:
+        with self._session() as connection:
             cursor = connection.execute("""
                 INSERT INTO research(objetivo, tipo_datos, dominio, fecha, estado)
                 VALUES (?, ?, ?, ?, ?)
@@ -275,7 +288,7 @@ class KnowledgeStore:
         self, research_id: int | None, modelo: str, framework: str,
         confianza: float, motivo: str, fecha: str | None,
     ) -> int:
-        with self._connect() as connection:
+        with self._session() as connection:
             cursor = connection.execute("""
                 INSERT INTO recommendations(
                     research_id, modelo, framework, confianza, motivo, fecha
