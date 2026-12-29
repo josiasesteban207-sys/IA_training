@@ -1,4 +1,5 @@
-from types import SimpleNamespace
+from types import SimpleNamespace, ModuleType
+import sys
 
 import pytest
 
@@ -89,6 +90,7 @@ def test_scheduler_does_not_claim_training_capacity_when_metrics_are_unknown():
 
     assert not status.puede_ml
     assert not status.puede_dl
+    assert status.vram_disponible_gb is None
     assert status.nivel_recursos is SchedulerLevel.DESCONOCIDO
 
 
@@ -111,3 +113,21 @@ def test_decidir_nivel_critical_threshold_is_not_overwritten():
 
 def test_monitor_distinguishes_unknown_from_low_pressure():
     assert ResourceMonitor.evaluar_estado_general(None, None, None) is ResourceLevel.UNKNOWN
+
+
+def test_gpu_memory_uses_device_wide_free_memory_not_process_allocation(monkeypatch):
+    fake_torch = ModuleType("torch")
+    fake_torch.cuda = SimpleNamespace(
+        is_available=lambda: True,
+        current_device=lambda: 0,
+        mem_get_info=lambda device: (2 * 1024**3, 8 * 1024**3),
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    monitor = ResourceMonitor(SimpleNamespace())
+
+    available, utilization, used, total = monitor.obtener_gpu()
+
+    assert available is True
+    assert utilization is None
+    assert used == 6.0
+    assert total == 8.0
