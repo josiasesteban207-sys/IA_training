@@ -23,6 +23,9 @@ from core.llm.evaluation_intelligence import (
     analyze_evaluation_regressions, derive_evaluation_thresholds,
 )
 from core.llm.evaluation_slices import analyze_evaluation_slices
+from core.llm.evaluation_slice_monitor import (
+    build_evaluation_slice_snapshot, monitor_evaluation_slice_trends,
+)
 from core.llm.evaluation_robustness import analyze_evaluation_robustness
 from core.llm.evaluation_calibration import (
     analyze_score_calibration, build_calibration_report, build_reliability_curve,
@@ -66,7 +69,8 @@ __all__ = [
     "build_evaluation_quality_snapshot",
     "build_evaluation_reproducibility_fingerprint", "summarize_evaluation_trends",
     "analyze_evaluation_regressions", "derive_evaluation_thresholds",
-    "analyze_evaluation_slices", "analyze_evaluation_robustness",
+    "analyze_evaluation_slices", "build_evaluation_slice_snapshot",
+    "monitor_evaluation_slice_trends", "analyze_evaluation_robustness",
     "analyze_score_calibration", "build_reliability_curve",
     "detect_confidence_miscalibration", "build_calibration_report",
     "build_score_distribution_profile", "compare_score_distributions",
