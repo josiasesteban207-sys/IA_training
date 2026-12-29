@@ -115,8 +115,8 @@ def test_onnx_adapter_recovers_matmul_weights_through_constant_reshape():
 
     model, _conv_weights, dense_weights = make_tiny_onnx_model(onnx)
     graph = model.graph
-    dense_initializer = next(item for item in graph.initializer if item.name == "dense_weights")
-    graph.initializer.remove(dense_initializer)
+    # Keep the source matrix as an initializer: the Reshape consumes this
+    # constant tensor, and MatMul consumes only the reshaped graph value.
     graph.initializer.append(
         numpy_helper.from_array(np.asarray([8, 3], dtype=np.int64), "dense_shape")
     )
