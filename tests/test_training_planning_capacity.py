@@ -88,3 +88,17 @@ def test_strategy_rejects_invalid_dataset_size(dataset_size):
         planner.crear_estrategia(
             "ml", "scikit-learn", "modelo", "cpu", 0.0, 8.0, 4, dataset_size
         )
+
+
+
+def test_strategy_rejects_integer_resource_and_precision_overflow():
+    planner = TrainingStrategyPlanner()
+    with pytest.raises(ValueError, match="gpu_vram"):
+        planner.crear_estrategia(
+            "dl", "pytorch", "modelo", "cuda", 10**10000, 12.0, 8, 100
+        )
+    with pytest.raises(ValueError, match="precision_objetivo"):
+        planner.crear_estrategia(
+            "ml", "scikit-learn", "modelo", "cpu", 0.0, 8.0, 4, 100,
+            precision_objetivo=10**10000,
+        )
