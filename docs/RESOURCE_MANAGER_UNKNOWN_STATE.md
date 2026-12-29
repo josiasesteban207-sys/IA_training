@@ -7,6 +7,8 @@ treated as evidence that the system is idle.
 
 CPU and RAM utilization must be finite percentages in the range 0–100.
 Available system RAM and free GPU VRAM must be finite, non-negative values.
+A stale hardware-profile RAM snapshot is never used as a substitute for current
+available-RAM telemetry during capacity planning.
 ML and DL capacity are not confirmed unless available system RAM is positive;
 DL additionally requires CUDA and at least 2 GiB of measured free VRAM.
 Invalid measurements are excluded from capacity decisions.
