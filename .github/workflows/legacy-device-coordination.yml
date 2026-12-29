@@ -1,0 +1,22 @@
+name: Legacy device coordination tests
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [rebuild/legacy-device-coordination]
+
+jobs:
+  legacy-device-coordination:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
+      - name: Compile rebuilt modules
+        run: python -m compileall -q core/device_manager.py core/device_selector.py core/training_coordinator.py
+      - name: Run regression tests
+        run: python -m pytest -q tests/test_legacy_device_coordination.py
