@@ -90,7 +90,6 @@ def test_strategy_rejects_invalid_dataset_size(dataset_size):
         )
 
 
-
 def test_strategy_rejects_integer_resource_and_precision_overflow():
     planner = TrainingStrategyPlanner()
     with pytest.raises(ValueError, match="gpu_vram"):
@@ -104,7 +103,10 @@ def test_strategy_rejects_integer_resource_and_precision_overflow():
         )
 
 
-@pytest.mark.parametrize("free_vram", [float("nan"), float("inf"), 10**10000])
+@pytest.mark.parametrize(
+    "free_vram",
+    [float("nan"), float("inf"), pytest.param(10**10000, id="oversized-integer")],
+)
 def test_planner_blocks_non_finite_or_overflowing_free_vram(free_vram):
     engine = FakeDecisionEngine(free_vram=free_vram)
     with pytest.raises(RuntimeError, match="VRAM disponible"):
