@@ -25,8 +25,10 @@ model weights, verify that referenced artifacts exist, or restore model state.
 
 The legacy job manager is a thread-safe, in-memory metadata state machine.
 Public methods return defensive snapshots, and nested configuration data is
-copied so caller mutations do not alter internal state. Job identifiers are
-strict positive integers; unknown jobs consistently raise ValueError.
+copied so caller mutations do not alter internal state. Configurations that
+cannot be safely deep-copied are rejected before a job is registered. Job
+identifiers are strict positive integers; unknown jobs consistently raise
+ValueError.
 
 Progress must be monotonic and cannot exceed the configured epoch total.
 Updating metrics at the current epoch is allowed. State transitions are
