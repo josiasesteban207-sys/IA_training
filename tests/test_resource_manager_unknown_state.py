@@ -167,3 +167,41 @@ def test_dl_requires_confirmed_cpu_and_ram_headroom(monkeypatch, cpu_usage, ram_
     status = ResourceManager(SimpleNamespace()).analizar()
 
     assert status.puede_dl is False
+
+
+def test_memory_usage_rejects_available_bytes_above_total(monkeypatch):
+    gib = 1024 ** 3
+    fake_psutil = SimpleNamespace(
+        virtual_memory=lambda: SimpleNamespace(
+            percent=20.0, total=8 * gib, available=9 * gib
+        )
+    )
+    monkeypatch.setitem(__import__("sys").modules, "psutil", fake_psutil)
+
+    usage, available = ResourceManager(SimpleNamespace())._memory_usage()
+
+    assert usage == 20.0
+    assert available is None
+
+
+@pytest.mark.parametrize(
+    ("free_bytes", "total_bytes"),
+    [
+        (9 * 1024 ** 3, 8 * 1024 ** 3),
+        (1 * 1024 ** 3, float("nan")),
+        (1 * 1024 ** 3, 0),
+    ],
+)
+def test_gpu_usage_rejects_free_memory_above_or_without_total(
+    monkeypatch, free_bytes, total_bytes
+):
+    fake_torch = SimpleNamespace(
+        cuda=SimpleNamespace(
+            is_available=lambda: True,
+            current_device=lambda: 0,
+            mem_get_info=lambda device: (free_bytes, total_bytes),
+        )
+    )
+    monkeypatch.setitem(__import__("sys").modules, "torch", fake_torch)
+
+    assert ResourceManager._gpu_usage() == (True, None, None)
