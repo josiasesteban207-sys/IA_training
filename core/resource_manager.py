@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Any
 
 
@@ -57,7 +58,19 @@ class ResourceManager:
 
     @staticmethod
     def _level(cpu: float | None, ram: float | None, gpu: float | None) -> str:
-        observed = [value for value in (cpu, ram, gpu) if value is not None]
+        observed: list[float] = []
+        for value in (cpu, ram, gpu):
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                continue
+            try:
+                numeric = float(value)
+            except OverflowError:
+                continue
+            if math.isfinite(numeric) and 0.0 <= numeric <= 100.0:
+                observed.append(numeric)
+
+        if not observed:
+            return "desconocido"
         if any(value >= 95 for value in observed):
             return "critico"
         if any(value >= 80 for value in observed):
@@ -97,6 +110,10 @@ class ResourceManager:
             recommendations.append("La utilización del sistema es alta.")
         elif level == "moderado":
             recommendations.append("La carga del sistema es moderada.")
+        elif level == "desconocido":
+            recommendations.append(
+                "No se pudo determinar el nivel de recursos porque no hay métricas válidas."
+            )
         else:
             recommendations.append(
                 "No se observa carga elevada en las métricas disponibles."
