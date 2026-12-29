@@ -15,7 +15,7 @@ from typing import Any
 class OnnxModelAdapter:
     """Extract operator topology and stored floating-point parameters from ONNX."""
 
-    _PASSTHROUGH_OPS = {"Relu", "MaxPool", "AveragePool", "Identity", "BatchNormalization"}
+    _PASSTHROUGH_OPS = {"Relu", "MaxPool", "AveragePool", "Identity", "BatchNormalization", "Add"}
     _FLOAT_DTYPES = {"f"}
 
     def __init__(self, max_nodes_per_layer: int = 64, max_edges: int = 5000):
@@ -120,6 +120,10 @@ class OnnxModelAdapter:
             name: numpy_helper.to_array(tensor)
             for name, tensor in initializers.items()
         }
+        # Track constants through shape-only operators such as Reshape. This lets
+        # MatMul recover real stored weights when an exporter reshapes them first.
+        constant_tensors = dict(initializer_arrays)
+        constant_origins = {name: name for name in initializer_arrays}
 
         layers: list[dict[str, Any]] = []
         nodes: list[dict[str, Any]] = []
@@ -153,6 +157,30 @@ class OnnxModelAdapter:
             if output_name:
                 tensor_nodes[output_name] = (layer_index, width or 1, ids)
 
+            attributes = self._attributes(operator, onnx)
+
+            # Resolve constant Reshape outputs before inspecting this operator.
+            if op_type == "Reshape" and len(operator.input) >= 2 and output_name:
+                source_constant = constant_tensors.get(operator.input[0])
+                target_constant = constant_tensors.get(operator.input[1])
+                if source_constant is not None and target_constant is not None:
+                    try:
+                        requested_shape = [int(value) for value in target_constant.reshape(-1)]
+                        if not bool(attributes.get("allowzero", 0)):
+                            requested_shape = [
+                                int(source_constant.shape[index])
+                                if value == 0 and index < source_constant.ndim else value
+                                for index, value in enumerate(requested_shape)
+                            ]
+                        if requested_shape.count(-1) <= 1 and all(value >= -1 for value in requested_shape):
+                            constant_tensors[output_name] = source_constant.reshape(tuple(requested_shape))
+                            constant_origins[output_name] = constant_origins.get(
+                                operator.input[0], operator.input[0]
+                            )
+                    except (ValueError, TypeError, IndexError):
+                        # An unsupported or invalid constant reshape remains unresolved.
+                        pass
+
             parameter_tensors = []
             parameter_count = 0
             for input_name in operator.input:
@@ -172,7 +200,6 @@ class OnnxModelAdapter:
                     "role": "floating_parameter" if is_float else "constant_or_shape",
                 })
 
-            attributes = self._attributes(operator, onnx)
             layers.append({
                 "id": operator_name,
                 "index": layer_index,
@@ -206,7 +233,11 @@ class OnnxModelAdapter:
                             "target": ids[index],
                             "weight": None,
                             "weight_status": "not_applicable",
-                            "weight_semantics": "identity_feature_dependency",
+                            "weight_semantics": (
+                                "elementwise_feature_dependency" if op_type == "Add"
+                                else "identity_feature_dependency"
+                            ),
+                            "operator": op_type,
                         })
 
             # Conv stores [out_channels, in_channels, spatial...]; MatMul stores
@@ -215,10 +246,11 @@ class OnnxModelAdapter:
             weight_name = None
             weight_array = None
             for input_name in operator.input[1:]:
-                if input_name in initializer_arrays:
-                    candidate = initializer_arrays[input_name]
+                if input_name in constant_tensors:
+                    candidate = constant_tensors[input_name]
                     if getattr(candidate.dtype, "kind", None) == "f" and candidate.ndim >= 2:
-                        weight_name, weight_array = input_name, candidate
+                        weight_name = constant_origins.get(input_name, input_name)
+                        weight_array = candidate
                         break
             if weight_array is None or not operator.input:
                 continue
@@ -254,6 +286,10 @@ class OnnxModelAdapter:
                         "weight_status": "captured" if value is not None else "unavailable",
                         "weight_semantics": semantics,
                         "parameter_tensor": weight_name,
+                        "parameter_tensor_view": (
+                            operator.input[1] if len(operator.input) > 1
+                            and operator.input[1] != weight_name else None
+                        ),
                     })
 
         digest = hashlib.sha256(model_proto.SerializeToString()).hexdigest()
