@@ -111,3 +111,22 @@ def test_planner_blocks_non_finite_or_overflowing_free_vram(free_vram):
         TrainingPlanner(engine, CaptureStrategy()).crear_plan(
             "clasificacion", "modelo", 60_000
         )
+
+
+@pytest.mark.parametrize("free_ram", [None, 0.0, -1.0, float("nan"), float("inf"), True])
+def test_planner_uses_only_valid_hardware_ram_fallback(free_ram):
+    engine = FakeDecisionEngine(device="cpu", free_ram=free_ram)
+    result = TrainingPlanner(engine, CaptureStrategy()).crear_plan(
+        "clasificacion", "modelo", 1000
+    )
+    assert result.estrategia["ram_disponible"] == 16.0
+
+
+@pytest.mark.parametrize("hardware_ram", [None, 0.0, -1.0, float("nan"), float("inf"), True])
+def test_planner_blocks_when_resource_and_hardware_ram_are_invalid(hardware_ram):
+    engine = FakeDecisionEngine(device="cpu", free_ram=None)
+    engine.hardware.ram_disponible_gb = hardware_ram
+    with pytest.raises(RuntimeError, match="RAM disponible"):
+        TrainingPlanner(engine, CaptureStrategy()).crear_plan(
+            "clasificacion", "modelo", 1000
+        )
