@@ -6,7 +6,7 @@ The Neural Field Visualizer is an evidence-backed inspection subsystem for model
 
 ## Architecture
 
-- Adapters extract model-specific facts. Initial adapters support PyTorch nn.Module leaf modules and fitted scikit-learn MLP estimators.
+- Adapters extract model-specific facts. Supported adapters inspect PyTorch nn.Module models, fitted scikit-learn MLP estimators, and ONNX graphs.
 - NeuralFieldSnapshot validates finite coordinates, unique node IDs, edge references, metrics, and provenance.
 - 4D mathematics rotates points in any of six coordinate planes and projects them to 3D.
 - SnapshotTimeline appends snapshots as JSONL and exports a JSON array for downstream viewers.
@@ -34,7 +34,7 @@ X/Y/Z/W are visualization-embedding coordinates, not additional learned axes of 
 | Other PyTorch modules | Generic leaf-module inventory and known feature widths (for example embeddings and normalization layers) | Unsupported parameter layouts are not drawn as weighted edges; unknown feature widths remain unrepresented |
 | scikit-learn MLPClassifier / MLPRegressor | Fitted coefs_ topology and coefficients | Activation capture not exposed |
 | LLM / transformer | PyTorch module inventory when loaded as nn.Module | Token, attention-head and KV-cache semantics need dedicated adapter |
-| ONNX / remote models | Not implemented | Dedicated adapters and provenance contracts required |
+| ONNX graphs | Operator topology, inferred tensor shapes, floating-point initializer counts, supported Conv/MatMul weights, and provable identity feature dependencies | Runtime activations and training history are not inferred; unsupported operators/shape mappings are represented conservatively |\n| Remote models | Not implemented | Dedicated adapters and provenance contracts required |
 
 ## Example
 
