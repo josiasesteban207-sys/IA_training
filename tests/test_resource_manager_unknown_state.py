@@ -132,3 +132,13 @@ def test_invalid_ram_is_not_exposed_in_resource_status(monkeypatch):
 
     assert status.ram_disponible_gb is None
     assert status.puede_ml is False
+
+
+def test_memory_usage_does_not_fall_back_to_stale_hardware_snapshot(monkeypatch):
+    monkeypatch.setitem(__import__("sys").modules, "psutil", None)
+    manager = ResourceManager(SimpleNamespace(ram_disponible_gb=12.0))
+
+    usage, available = manager._memory_usage()
+
+    assert usage is None
+    assert available is None
