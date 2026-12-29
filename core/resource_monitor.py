@@ -1,308 +1,162 @@
+"""Legacy resource monitor retained as a compatibility adapter.
+
+The modern training engine uses core.telemetry.resources. This module remains
+available for old callers, but reports unavailable measurements as None.
+"""
+from __future__ import annotations
+
 from dataclasses import dataclass, field
-
 from enum import Enum
-
+import os
 import time
+from typing import Any
+
 
 class ResourceLevel(Enum):
-
     LOW = "low"
-
     MODERATE = "moderate"
-
     HIGH = "high"
-
     CRITICAL = "critical"
+    UNKNOWN = "unknown"
+
+
 @dataclass
 class ResourceSnapshot:
-
-    cpu_percent: float
-
-    ram_percent: float
-
-    ram_available_gb: float
-
+    cpu_percent: float | None
+    ram_percent: float | None
+    ram_available_gb: float | None
     gpu_available: bool
-
     gpu_percent: float | None
-
     vram_used_gb: float | None
-
     vram_total_gb: float | None
-
     battery_percent: float | None
-
     charging: bool | None
-
-    disk_free_gb: float
-
+    disk_free_gb: float | None
     estado_general: ResourceLevel
+    recomendaciones: list[str] = field(default_factory=list)
+    timestamp: float = field(default_factory=time.time)
 
-    recomendaciones: list[str] = field(
-        default_factory=list
-    )
-
-    timestamp: float = field(
-        default_factory=time.time
-    )
-    
 
 class ResourceMonitor:
+    """Compatibility monitor. Prefer core.telemetry.resources for new code."""
 
-    def __init__(
-
-        self,
-
-        hardware_profile
-
-    ):
-
+    def __init__(self, hardware_profile: Any):
         self.hardware = hardware_profile
+        self.snapshots: list[ResourceSnapshot] = []
 
-        self.snapshots = []
-
-    def obtener_cpu(self):
+    def obtener_cpu(self) -> float | None:
         try:
-
             import psutil
+            return float(psutil.cpu_percent(interval=0.1))
+        except (ImportError, OSError, RuntimeError):
+            return None
 
-            cpu_percent = psutil.cpu_percent()
-
-        except ImportError:
-
-            cpu_percent = 0.0
-
-        return cpu_percent
-    def obtener_ram(self):
+    def obtener_ram(self) -> tuple[float | None, float | None]:
         try:
-
             import psutil
+            memory = psutil.virtual_memory()
+            return float(memory.percent), float(memory.available / (1024 ** 3))
+        except (ImportError, OSError, RuntimeError):
+            available = getattr(self.hardware, "ram_disponible_gb", None)
+            return None, float(available) if isinstance(available, (int, float)) else None
 
-            ram = psutil.virtual_memory()
-
-            ram_percent = ram.percent
-
-            ram_available_gb = ram.available / (1024 ** 3)
-
-        except ImportError:
-
-            ram_percent = 0.0
-
-            ram_available_gb = self.hardware.ram_gb
-
-        return ram_percent, ram_available_gb
-    def obtener_gpu(self):
-        gpu_available = self.hardware.gpu_disponible
-
-        gpu_percent = None
-
-        vram_used_gb = None
-
-        vram_total_gb = None
-
-        if gpu_available:
-
-            try:
-
-                import torch
-
-                if torch.cuda.is_available():
-
-                    gpu_percent = None
-
-                    vram_used_gb = (
-                        torch.cuda.memory_allocated(0)
-                        / (1024 ** 3)
-                    )
-
-                    vram_total_gb = (
-                        torch.cuda.get_device_properties(0).total_memory
-                        / (1024 ** 3)
-                    )
-
-            except ImportError:
-
-                pass
-
-        return gpu_available, gpu_percent, vram_used_gb, vram_total_gb
-    def obtener_bateria(self):
-        battery_percent = self.hardware.bateria_porcentaje
-
-        charging = self.hardware.conectado_corriente
-
-        return battery_percent, charging
-    def obtener_disco(self):
+    def obtener_gpu(self) -> tuple[bool, float | None, float | None, float | None]:
+        gpu_available = bool(
+            getattr(self.hardware, "cuda_disponible",
+                    getattr(self.hardware, "gpu_disponible", False))
+        )
+        if not gpu_available:
+            return False, None, None, None
         try:
+            import torch
+            if not torch.cuda.is_available():
+                return False, None, None, None
+            device = torch.cuda.current_device()
+            free_bytes, total_bytes = torch.cuda.mem_get_info(device)
+            allocated_bytes = torch.cuda.memory_allocated(device)
+            return (
+                True,
+                None,
+                float(allocated_bytes / (1024 ** 3)),
+                float(total_bytes / (1024 ** 3)),
+            )
+        except (ImportError, RuntimeError, OSError, AttributeError):
+            return False, None, None, None
 
+    def obtener_bateria(self) -> tuple[float | None, bool | None]:
+        return (
+            getattr(self.hardware, "bateria_porcentaje", None),
+            getattr(self.hardware, "conectado_corriente", None),
+        )
+
+    def obtener_disco(self) -> float | None:
+        try:
             import psutil
-
-            import os
-
             disk = psutil.disk_usage(os.path.abspath(os.sep))
+            return float(disk.free / (1024 ** 3))
+        except (ImportError, OSError, RuntimeError):
+            return None
 
-            disk_free_gb = disk.free / (1024 ** 3)
-
-        except ImportError:
-
-            disk_free_gb = 0.0
-
-        return disk_free_gb
-    def evaluar_estado_general(self, cpu_percent, ram_percent, gpu_percent):
-        if (
-            cpu_percent > 90
-            or ram_percent > 90
-            or (gpu_percent is not None and gpu_percent > 90)
-        ):
-
+    @staticmethod
+    def evaluar_estado_general(
+        cpu_percent: float | None,
+        ram_percent: float | None,
+        gpu_percent: float | None,
+    ) -> ResourceLevel:
+        observed = [
+            value for value in (cpu_percent, ram_percent, gpu_percent)
+            if value is not None
+        ]
+        if not observed:
+            return ResourceLevel.UNKNOWN
+        if any(value >= 95 for value in observed):
             return ResourceLevel.CRITICAL
-
-        elif (
-            cpu_percent > 75
-            or ram_percent > 75
-            or (gpu_percent is not None and gpu_percent > 75)
-        ):
-
+        if any(value >= 80 for value in observed):
             return ResourceLevel.HIGH
-
-        elif (
-            cpu_percent > 50
-            or ram_percent > 50
-            or (gpu_percent is not None and gpu_percent > 50)
-        ):
-
+        if any(value >= 55 for value in observed):
             return ResourceLevel.MODERATE
+        return ResourceLevel.LOW
 
-        else:
-
-            return ResourceLevel.LOW
-    def generar_recomendaciones(self, snapshot):
-
-        recomendaciones = []
-
-    # =====================================
-    # ESTADO GENERAL
-    # =====================================
-
-        if snapshot.estado_general == ResourceLevel.CRITICAL:
-
-            recomendaciones.append(
-                "El sistema está en un estado crítico. Cierre aplicaciones innecesarias."
-            )
-
-        elif snapshot.estado_general == ResourceLevel.HIGH:
-
-            recomendaciones.append(
-                "El sistema está bajo alta carga."
-            )
-
-        elif snapshot.estado_general == ResourceLevel.MODERATE:
-
-            recomendaciones.append(
-                "El sistema tiene una carga moderada."
-            )
-
-        else:
-
-            recomendaciones.append(
-                "El sistema está funcionando normalmente."
-            )
-
-    # =====================================
-    # CPU
-    # =====================================
-
-        if snapshot.cpu_percent >= 90:
-
-            recomendaciones.append(
-                "Uso de CPU muy alto."
-            )
-
-        elif snapshot.cpu_percent >= 70:
-
-            recomendaciones.append(
-                "La CPU está bastante ocupada."
-            )
-
-    # =====================================
-    # RAM
-    # =====================================
-
-        if snapshot.ram_percent >= 90:
-
-            recomendaciones.append(
-                "La memoria RAM está casi llena."
-            )
-
-        elif snapshot.ram_percent >= 75:
-
-            recomendaciones.append(
-                "La memoria RAM comienza a ser limitada."
-            )
-
-    # =====================================
-    # GPU
-    # =====================================
-
+    @staticmethod
+    def generar_recomendaciones(snapshot: ResourceSnapshot) -> list[str]:
+        recommendations: list[str] = []
+        labels = {
+            ResourceLevel.CRITICAL: "El sistema está en estado crítico.",
+            ResourceLevel.HIGH: "El sistema está bajo alta carga.",
+            ResourceLevel.MODERATE: "El sistema tiene una carga moderada.",
+            ResourceLevel.LOW: "No se observa carga elevada en las métricas disponibles.",
+            ResourceLevel.UNKNOWN: "No hay métricas suficientes para determinar la carga.",
+        }
+        recommendations.append(labels[snapshot.estado_general])
+        if snapshot.cpu_percent is None or snapshot.ram_percent is None:
+            recommendations.append("CPU o RAM no pudieron medirse; capacidad no confirmada.")
+        if snapshot.cpu_percent is not None and snapshot.cpu_percent >= 90:
+            recommendations.append("Uso de CPU muy alto.")
+        if snapshot.ram_percent is not None and snapshot.ram_percent >= 90:
+            recommendations.append("La memoria RAM está casi llena.")
         if not snapshot.gpu_available:
-
-            recomendaciones.append(
-                "No hay una GPU disponible. El entrenamiento utilizará CPU."
-            )
-
-        elif (
-            snapshot.gpu_percent is not None
-            and
-            snapshot.gpu_percent >= 90
-        ):
-
-            recomendaciones.append(
-                "La GPU está bajo una carga elevada."
-            )
-
-    # =====================================
-    # BATERÍA
-    # =====================================
-
+            recommendations.append("No hay un runtime CUDA disponible.")
+        elif snapshot.vram_total_gb is None:
+            recommendations.append("No se pudo medir la memoria de la GPU.")
         if (
             snapshot.battery_percent is not None
-            and
-            snapshot.charging is False
-            and
-            snapshot.battery_percent < 20
+            and snapshot.charging is False
+            and snapshot.battery_percent < 20
         ):
+            recommendations.append("La batería es baja; conecta el equipo.")
+        if snapshot.disk_free_gb is not None and snapshot.disk_free_gb < 10:
+            recommendations.append("Queda poco espacio libre en el disco.")
+        return recommendations
 
-            recomendaciones.append(
-                "La batería es baja. Se recomienda conectar el equipo."
-            )
-
-        # =====================================
-        # DISCO
-        # =====================================
-
-        if snapshot.disk_free_gb < 10:
-
-            recomendaciones.append(
-                "Queda poco espacio libre en el disco."
-            )
-
-        return recomendaciones
-    def Capturar(self):
+    def Capturar(self) -> ResourceSnapshot:
         cpu_percent = self.obtener_cpu()
-
         ram_percent, ram_available_gb = self.obtener_ram()
-
         gpu_available, gpu_percent, vram_used_gb, vram_total_gb = self.obtener_gpu()
-
         battery_percent, charging = self.obtener_bateria()
-
         disk_free_gb = self.obtener_disco()
-
         estado_general = self.evaluar_estado_general(
             cpu_percent, ram_percent, gpu_percent
         )
-
-        recomendaciones = self.generar_recomendaciones(snapshot)
-
         snapshot = ResourceSnapshot(
             cpu_percent=cpu_percent,
             ram_percent=ram_percent,
@@ -315,60 +169,34 @@ class ResourceMonitor:
             charging=charging,
             disk_free_gb=disk_free_gb,
             estado_general=estado_general,
-            recomendaciones=recomendaciones
         )
-
+        snapshot.recomendaciones = self.generar_recomendaciones(snapshot)
         self.snapshots.append(snapshot)
-
         return snapshot
-    def ultimo_snapshot(self):
-        if not self.snapshots:
 
-            return None
-        
-        return self.snapshots[-1]
+    def ultimo_snapshot(self) -> ResourceSnapshot | None:
+        return self.snapshots[-1] if self.snapshots else None
 
-    
+    def historial_snapshots(self) -> list[ResourceSnapshot]:
+        return list(self.snapshots)
 
-    def historial_snapshots(self):
-        return self.snapshots
-    
-    def limpiar_historial(self):
+    def limpiar_historial(self) -> None:
         self.snapshots.clear()
 
-    def imprimir_estado(self,snapshot):
-        print("=========== RECURSO MONITOR =============")
-        if snapshot.cpu_percent is not None:
-            print(f"cpu.............{snapshot.cpu_percent:.1f}%")
-        else:
-            
-            print("cpu.............N/A")
-        print(f"ram.............{snapshot.ram_percent:.1f}%")
-        print(f"ram disponible..{snapshot.ram_available_gb:.2f} GB")
-        if snapshot.gpu_available:
-            print(f"gpu.............{snapshot.gpu_percent}%")
-        else:
-            print("gpu.............N/A")
-        if snapshot.gpu_available and snapshot.vram_used_gb is not None:
-            print(f"vram usada......{snapshot.vram_used_gb:.2f} GB")
-        else:
-            print("vram usada......N/A")
-        if snapshot.vram_total_gb is not None:
-            print(f"vram total......{snapshot.vram_total_gb:.2f} GB")
-        else:    
-            print("vram total......N/A")
-        if snapshot.battery_percent is not None:
-            print(f"bateria.........{snapshot.battery_percent}%")
-        else:
-            print("bateria.........N/A")
-        if snapshot.charging is not None:
-            print(f"cargando........{snapshot.charging}")
-        else:
-            print("cargando........N/A")
-        
-        print(f"disco libre.....{snapshot.disk_free_gb:.2f} GB")
-        print(f"estado general..{snapshot.estado_general.value}")
-        print("recomendaciones:")
-        for recomendacion in snapshot.recomendaciones:
-            print(f"- {recomendacion}")
-        
+    @staticmethod
+    def imprimir_estado(snapshot: ResourceSnapshot) -> None:
+        def show(value: float | None, suffix: str = "") -> str:
+            return "N/A" if value is None else f"{value:.1f}{suffix}"
+
+        print("=========== RESOURCE MONITOR (LEGACY) ===========")
+        print(f"CPU.............{show(snapshot.cpu_percent, '%')}")
+        print(f"RAM.............{show(snapshot.ram_percent, '%')}")
+        print(f"RAM disponible..{show(snapshot.ram_available_gb)} GB")
+        print(f"GPU.............{'disponible' if snapshot.gpu_available else 'N/A'}")
+        print(f"VRAM usada......{show(snapshot.vram_used_gb)} GB")
+        print(f"VRAM total......{show(snapshot.vram_total_gb)} GB")
+        print(f"Batería.........{show(snapshot.battery_percent, '%')}")
+        print(f"Disco libre.....{show(snapshot.disk_free_gb)} GB")
+        print(f"Estado..........{snapshot.estado_general.value}")
+        for recommendation in snapshot.recomendaciones:
+            print(f"- {recommendation}")
