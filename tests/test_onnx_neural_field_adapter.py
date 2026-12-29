@@ -107,3 +107,54 @@ def test_onnx_adapter_requires_optional_dependency(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", guarded_import)
     with pytest.raises(RuntimeError, match="onnx is required"):
         OnnxModelAdapter().capture("unused.onnx")
+
+def test_onnx_adapter_recovers_matmul_weights_through_constant_reshape():
+    onnx = pytest.importorskip("onnx")
+    from onnx import numpy_helper
+    from core.visualization.neural_field import OnnxModelAdapter
+
+    model, _conv_weights, dense_weights = make_tiny_onnx_model(onnx)
+    graph = model.graph
+    dense_initializer = next(item for item in graph.initializer if item.name == "dense_weights")
+    graph.initializer.remove(dense_initializer)
+    graph.initializer.append(
+        numpy_helper.from_array(np.asarray([8, 3], dtype=np.int64), "dense_shape")
+    )
+    matmul = next(node for node in graph.node if node.op_type == "MatMul")
+    matmul.input[1] = "dense_weights_reshaped"
+    reshape = onnx.helper.make_node(
+        "Reshape",
+        ["dense_weights", "dense_shape"],
+        ["dense_weights_reshaped"],
+        name="reshape_dense_weights",
+    )
+    matmul_index = list(graph.node).index(matmul)
+    graph.node.insert(matmul_index, reshape)
+
+    snapshot = OnnxModelAdapter().capture(model)
+    weighted = [
+        edge for edge in snapshot.edges
+        if edge["weight_status"] == "captured"
+        and edge["weight_semantics"] == "signed_parameter"
+    ]
+
+    assert len(weighted) == 24
+    assert weighted[0]["weight"] == pytest.approx(float(dense_weights[0, 0]))
+    assert weighted[0]["parameter_tensor"] == "dense_weights"
+    assert weighted[0]["parameter_tensor_view"] == "dense_weights_reshaped"
+
+
+def test_onnx_adapter_marks_elementwise_add_dependencies():
+    onnx = pytest.importorskip("onnx")
+    from core.visualization.neural_field import OnnxModelAdapter
+
+    model, _conv_weights, _dense_weights = make_tiny_onnx_model(onnx)
+    snapshot = OnnxModelAdapter().capture(model)
+    add_edges = [
+        edge for edge in snapshot.edges
+        if edge.get("weight_semantics") == "elementwise_feature_dependency"
+    ]
+
+    assert len(add_edges) == 3
+    assert all(edge["operator"] == "Add" for edge in add_edges)
+    assert all(edge["weight"] is None for edge in add_edges)
