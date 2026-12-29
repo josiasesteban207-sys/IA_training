@@ -116,7 +116,7 @@ def test_source_manager_and_evidence_collector_persist_between_instances(tmp_pat
     restored_collector = EvidenceCollector(path)
     assert len(restored_collector.obtener_validas()) == 1
     ordered = restored_collector.ordenar_por_relevancia()
-    assert ordered[0][1] == "Evidence A"
+    assert ordered[0].titulo == "Evidence A"
     assert len(ordered) == 2
 
 
