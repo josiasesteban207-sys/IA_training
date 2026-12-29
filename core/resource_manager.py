@@ -61,7 +61,13 @@ class ResourceManager:
             import psutil
             memory = psutil.virtual_memory()
             usage = self._percentage(getattr(memory, "percent", None))
+            total_bytes = self._nonnegative(getattr(memory, "total", None))
             available_bytes = self._nonnegative(getattr(memory, "available", None))
+            if (
+                total_bytes is None or total_bytes <= 0.0
+                or available_bytes is None or available_bytes > total_bytes
+            ):
+                available_bytes = None
             available_gb = (
                 available_bytes / (1024 ** 3)
                 if available_bytes is not None else None
@@ -79,9 +85,13 @@ class ResourceManager:
             if not torch.cuda.is_available():
                 return False, None, None
             device = torch.cuda.current_device()
-            free_bytes, _total_bytes = torch.cuda.mem_get_info(device)
+            free_bytes, total_bytes = torch.cuda.mem_get_info(device)
             free_bytes = ResourceManager._nonnegative(free_bytes)
-            if free_bytes is None:
+            total_bytes = ResourceManager._nonnegative(total_bytes)
+            if (
+                free_bytes is None or total_bytes is None
+                or total_bytes <= 0.0 or free_bytes > total_bytes
+            ):
                 return True, None, None
             free_gb = free_bytes / (1024 ** 3)
             if not math.isfinite(free_gb):
