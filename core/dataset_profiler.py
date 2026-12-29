@@ -128,7 +128,7 @@ class DatasetProfiler:
                 detected_types.add("image")
                 relative_parent = path.parent.relative_to(root)
                 if relative_parent.parts:
-                    classes[relative_parent.parts[0]] += 1
+                    classes[path.parent.name] += 1
             elif extension == ".csv":
                 detected_types.add("tabular")
             elif extension == ".json":
