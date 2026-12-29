@@ -1,217 +1,123 @@
+"""Compatibility resource analysis with explicit unknown sensor values."""
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import Any
 
 
 @dataclass
 class ResourceStatus:
-
-    cpu_uso: float
-
-    ram_uso: float
-
-    ram_disponible_gb: float
-
+    cpu_uso: float | None
+    ram_uso: float | None
+    ram_disponible_gb: float | None
     gpu_disponible: bool
-
-    gpu_uso: float
-
-    vram_disponible_gb: float
-
+    gpu_uso: float | None
+    vram_disponible_gb: float | None
     puede_ml: bool
-
     puede_dl: bool
-
     puede_hibrido: bool
-
     nivel_recursos: str
-
     recomendaciones: list[str]
 
 
 class ResourceManager:
+    """Read-only compatibility facade for legacy resource planning."""
 
-    def __init__(self, hardware_profile):
-
+    def __init__(self, hardware_profile: Any):
         self.hardware = hardware_profile
 
-    # =====================================
-    # ANALIZAR RECURSOS
-    # =====================================
-
-    def analizar(self):
-
-        cpu_uso = 0.0
-
-        ram_uso = 0.0
-
-        gpu_uso = 0.0
-
-        vram_disponible = (
-
-            self.hardware.gpu_vram_gb
-
-        )
-
-        # =================================
-        # PSUTIL
-        # =================================
-
+    @staticmethod
+    def _cpu_usage() -> float | None:
         try:
-
             import psutil
+            return float(psutil.cpu_percent(interval=0.1))
+        except (ImportError, OSError, RuntimeError):
+            return None
 
-            cpu_uso = (
+    def _memory_usage(self) -> tuple[float | None, float | None]:
+        try:
+            import psutil
+            memory = psutil.virtual_memory()
+            return float(memory.percent), float(memory.available / (1024 ** 3))
+        except (ImportError, OSError, RuntimeError, AttributeError):
+            available = getattr(self.hardware, "ram_disponible_gb", None)
+            return None, float(available) if isinstance(available, (int, float)) else None
 
-                psutil.cpu_percent(
+    @staticmethod
+    def _gpu_usage() -> tuple[bool, float | None, float | None]:
+        try:
+            import torch
+            if not torch.cuda.is_available():
+                return False, None, None
+            device = torch.cuda.current_device()
+            free_bytes, total_bytes = torch.cuda.mem_get_info(device)
+            return True, None, float(free_bytes / (1024 ** 3))
+        except (ImportError, RuntimeError, OSError, AttributeError):
+            return False, None, None
 
-                    interval=0.5
+    @staticmethod
+    def _level(cpu: float | None, ram: float | None, gpu: float | None) -> str:
+        observed = [value for value in (cpu, ram, gpu) if value is not None]
+        if any(value >= 95 for value in observed):
+            return "critico"
+        if any(value >= 80 for value in observed):
+            return "alto"
+        if any(value >= 55 for value in observed):
+            return "moderado"
+        return "disponible"
 
-                )
+    def analizar(self) -> ResourceStatus:
+        cpu_usage = self._cpu_usage()
+        ram_usage, ram_available = self._memory_usage()
+        gpu_available, gpu_usage, vram_available = self._gpu_usage()
+        level = self._level(cpu_usage, ram_usage, gpu_usage)
 
-            )
-
-            ram = psutil.virtual_memory()
-
-            ram_uso = ram.percent
-
-        except ImportError:
-
-            pass
-
-        # =================================
-        # CAPACIDADES
-        # =================================
-
-        puede_ml = True
-
-        puede_dl = (
-
-            self.hardware.gpu_disponible
-
-            or
-
-            self.hardware.ram_total_gb >= 16
-
+        can_ml = (
+            cpu_usage is not None and ram_usage is not None
+            and cpu_usage < 90 and ram_usage < 90
         )
+        can_dl = (
+            gpu_available and vram_available is not None
+            and vram_available >= 2.0
+            and (gpu_usage is None or gpu_usage < 90)
+        )
+        # Hybrid training remains intentionally unavailable.
+        can_hybrid = False
 
-        # El hardware puede soportar ambas cargas, pero el flujo híbrido
-        # permanece deshabilitado hasta completar su validación.
-        puede_hibrido = False
-
-        # =================================
-        # NIVEL DE RECURSOS
-        # =================================
-
-        if (
-
-            ram_uso >= 90
-
-            or
-
-            cpu_uso >= 90
-
-        ):
-
-            nivel = "critico"
-
-        elif (
-
-            ram_uso >= 75
-
-            or
-
-            cpu_uso >= 75
-
-        ):
-
-            nivel = "alto"
-
-        elif (
-
-            ram_uso >= 50
-
-            or
-
-            cpu_uso >= 50
-
-        ):
-
-            nivel = "moderado"
-
+        recommendations: list[str] = []
+        if cpu_usage is None or ram_usage is None:
+            recommendations.append(
+                "Las métricas de CPU/RAM están incompletas; capacidad ML no confirmada."
+            )
+        if level == "critico":
+            recommendations.append(
+                "Los recursos están en nivel crítico; no inicies nuevas tareas intensivas."
+            )
+        elif level == "alto":
+            recommendations.append("La utilización del sistema es alta.")
+        elif level == "moderado":
+            recommendations.append("La carga del sistema es moderada.")
         else:
-
-            nivel = "disponible"
-
-        recomendaciones = []
-
-        if nivel == "critico":
-
-            recomendaciones.append(
-
-                "Los recursos están muy ocupados. "
-                "Se recomienda reducir la carga."
-
+            recommendations.append(
+                "No se observa carga elevada en las métricas disponibles."
             )
-
-        elif nivel == "alto":
-
-            recomendaciones.append(
-
-                "La utilización del sistema es alta."
-
-            )
-
-        else:
-
-            recomendaciones.append(
-
-                "Los recursos permiten ejecutar "
-                "entrenamiento."
-
-            )
-
-        if not self.hardware.gpu_disponible:
-
-            recomendaciones.append(
-
-                "No hay GPU CUDA disponible. "
-                "DL utilizará CPU."
-
-            )
+        if not gpu_available:
+            recommendations.append("No se detectó un runtime CUDA disponible.")
+        elif vram_available is None:
+            recommendations.append("No se pudo medir la VRAM disponible.")
+        elif vram_available < 2.0:
+            recommendations.append("La VRAM disponible es inferior al mínimo orientativo de 2 GB.")
 
         return ResourceStatus(
-
-            cpu_uso=cpu_uso,
-
-            ram_uso=ram_uso,
-
-            ram_disponible_gb=(
-
-                self.hardware.ram_disponible_gb
-
-            ),
-
-            gpu_disponible=(
-
-                self.hardware.gpu_disponible
-
-            ),
-
-            gpu_uso=gpu_uso,
-
-            vram_disponible_gb=(
-
-                vram_disponible
-
-            ),
-
-            puede_ml=puede_ml,
-
-            puede_dl=puede_dl,
-
-            puede_hibrido=puede_hibrido,
-
-            nivel_recursos=nivel,
-
-            recomendaciones=recomendaciones
-
+            cpu_uso=cpu_usage,
+            ram_uso=ram_usage,
+            ram_disponible_gb=ram_available,
+            gpu_disponible=gpu_available,
+            gpu_uso=gpu_usage,
+            vram_disponible_gb=vram_available,
+            puede_ml=can_ml,
+            puede_dl=can_dl,
+            puede_hibrido=can_hybrid,
+            nivel_recursos=level,
+            recomendaciones=recommendations,
         )
