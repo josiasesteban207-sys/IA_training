@@ -21,6 +21,37 @@ def _node_id(layer: int, index: int) -> str:
     return f"layer-{layer}-unit-{index}"
 
 
+def _output_width(module: Any, torch: Any) -> int | None:
+    """Return a known output-feature width without guessing from arbitrary weights."""
+    for attribute in ("out_features", "out_channels", "num_features", "embedding_dim", "hidden_size", "d_model"):
+        value = getattr(module, attribute, None)
+        if isinstance(value, int) and value > 0:
+            return value
+    normalized_shape = getattr(module, "normalized_shape", None)
+    if isinstance(normalized_shape, int) and normalized_shape > 0:
+        return normalized_shape
+    if isinstance(normalized_shape, (tuple, list)) and normalized_shape:
+        width = math.prod(normalized_shape)
+        return int(width) if width > 0 else None
+    weight = getattr(module, "weight", None)
+    if isinstance(weight, torch.Tensor) and weight.ndim >= 2:
+        return int(weight.shape[0])
+    return None
+
+
+def _edge_weight_matrix(module: Any, nn: Any, torch: Any) -> Any:
+    """Only expose conventional Linear/Conv channel mappings as graph edges."""
+    if isinstance(module, nn.Linear):
+        return module.weight
+    convolution_types = tuple(
+        cls for cls in (nn.Conv1d, nn.Conv2d, nn.Conv3d)
+        if hasattr(nn, cls.__name__)
+    )
+    if isinstance(module, convolution_types) and module.groups == 1:
+        return module.weight
+    return None
+
+
 class TorchModelAdapter:
     """Inspect torch.nn.Module without fabricating unit activations or graph edges."""
 
@@ -125,11 +156,8 @@ class TorchModelAdapter:
         for layer_index, (name, module) in enumerate(leaf_modules):
             parameters = sum(parameter.numel() for parameter in module.parameters(recurse=False))
             weight = getattr(module, "weight", None)
-            out_features = (
-                int(weight.shape[0])
-                if isinstance(weight, torch.Tensor) and weight.ndim >= 2
-                else None
-            )
+            out_features = _output_width(module, torch)
+            edge_matrix = _edge_weight_matrix(module, nn, torch)
             activation = activations.get(name)
             unit_stats = activation.get("units", []) if activation else []
             inferred_count = out_features or len(unit_stats)
@@ -168,8 +196,8 @@ class TorchModelAdapter:
                 feature_layers.append((layer_index, count))
 
             if not (
-                isinstance(weight, torch.Tensor)
-                and weight.ndim >= 2
+                isinstance(edge_matrix, torch.Tensor)
+                and edge_matrix.ndim >= 2
                 and len(edges) < self.max_edges
             ):
                 continue
@@ -177,7 +205,7 @@ class TorchModelAdapter:
             # Connect only to a prior layer whose represented feature count matches
             # this module's actual input-channel/feature dimension. Intervening
             # activation/pooling modules are skipped; unknown shapes produce no edges.
-            input_count = int(weight.shape[1])
+            input_count = int(edge_matrix.shape[1])
             source = next(
                 ((source_index, source_count) for source_index, source_count in reversed(feature_layers[:-1])
                  if source_count == input_count),
@@ -186,7 +214,7 @@ class TorchModelAdapter:
             if source is None:
                 continue
             source_index, source_count = source
-            matrix = weight.detach().float()
+            matrix = edge_matrix.detach().float()
             reduce_dims = tuple(range(2, matrix.ndim))
             if reduce_dims:
                 matrix = matrix.mean(dim=reduce_dims)
