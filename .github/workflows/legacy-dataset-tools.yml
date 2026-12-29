@@ -1,0 +1,22 @@
+name: Legacy dataset tools tests
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [rebuild/legacy-dataset-profiler]
+
+jobs:
+  legacy-dataset-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip pytest pillow
+      - name: Compile rebuilt modules
+        run: python -m compileall -q core/dataset_profiler.py core/dataset_preparation.py
+      - name: Run regression tests
+        run: python -m pytest -q tests/test_legacy_dataset_tools.py
