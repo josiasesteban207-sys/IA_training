@@ -100,7 +100,7 @@ def test_invalid_free_vram_never_confirms_dl_capacity(monkeypatch):
     status = ResourceManager(SimpleNamespace()).analizar()
 
     assert status.puede_dl is False
-    assert status.vram_disponible_gb == float("inf")
+    assert status.vram_disponible_gb is None
 
 
 @pytest.mark.parametrize("available_ram", [None, 0.0, -1.0, float("nan"), float("inf"), True])
@@ -117,3 +117,18 @@ def test_missing_or_invalid_available_ram_never_confirms_capacity(monkeypatch, a
 
     assert status.puede_ml is False
     assert status.puede_dl is False
+
+
+def test_invalid_ram_is_not_exposed_in_resource_status(monkeypatch):
+    monkeypatch.setattr(ResourceManager, "_cpu_usage", staticmethod(lambda: 10.0))
+    monkeypatch.setattr(
+        ResourceManager, "_memory_usage", lambda self: (20.0, float("inf"))
+    )
+    monkeypatch.setattr(
+        ResourceManager, "_gpu_usage", staticmethod(lambda: (False, None, None))
+    )
+
+    status = ResourceManager(SimpleNamespace()).analizar()
+
+    assert status.ram_disponible_gb is None
+    assert status.puede_ml is False
