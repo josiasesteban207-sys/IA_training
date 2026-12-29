@@ -178,3 +178,7 @@ Consulta [docs/DURABLE_WORKFLOW_EXECUTION.md](docs/DURABLE_WORKFLOW_EXECUTION.md
 ## Preparación y observabilidad de plataforma
 
 Consulta [docs/PLATFORM_READINESS.md](docs/PLATFORM_READINESS.md) para agregar estados declarados de los subsistemas, identificar bloqueos y advertencias y generar informes reproducibles sin ejecutar acciones.
+
+## Monitorización longitudinal de segmentos LLM
+
+Consulta [docs/LLM_EVALUATION_SLICE_MONITORING.md](docs/LLM_EVALUATION_SLICE_MONITORING.md) para crear snapshots agregados, seguir cambios entre ejecuciones y generar señales de revisión humana sin retener prompts ni respuestas.
