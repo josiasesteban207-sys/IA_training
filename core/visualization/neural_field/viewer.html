@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI_TRAINER | Neural Field Viewer</title>
+<style>
+:root{color-scheme:dark;font:14px system-ui;background:#090e18;color:#e5edf9}
+body{margin:0;min-height:100vh;display:grid;grid-template-rows:auto 1fr auto}
+header,footer{padding:14px 20px;background:#111a2a;border-bottom:1px solid #26344c}
+h1{font-size:18px;margin:0 0 4px}small,.muted{color:#9aaac2}
+main{display:grid;grid-template-columns:minmax(0,1fr) 280px;min-height:0}
+canvas{width:100%;height:100%;min-height:420px;display:block}
+aside{padding:16px;border-left:1px solid #26344c;background:#0d1523;display:flex;flex-direction:column;gap:14px}
+label{display:flex;flex-direction:column;gap:6px;color:#c4d2e7}
+input,select,button{accent-color:#61b6ff}
+button,input,select{font:inherit}
+button{padding:9px 12px;border:1px solid #385071;background:#17263c;color:#e5edf9;border-radius:8px;cursor:pointer}
+input[type=range]{width:100%}
+.stat{padding:10px;border:1px solid #26344c;border-radius:8px;background:#111a2a}
+#drop{border:1px dashed #526b8d;border-radius:8px;padding:12px;text-align:center}
+@media(max-width:760px){main{grid-template-columns:1fr;grid-template-rows:minmax(360px,1fr) auto}aside{border-left:0;border-top:1px solid #26344c;display:grid;grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><h1>Neural Field Viewer</h1><small>3D scene · 4D projection · temporal snapshots</small></header>
+<main>
+<canvas id="scene" aria-label="Interactive projected neural network visualization"></canvas>
+<aside>
+<div id="drop">Open exported snapshot JSON<br><input id="file" type="file" accept="application/json,.json"></div>
+<label>4D rotation plane<select id="plane"><option value="xw">XW</option><option value="yw">YW</option><option value="zw">ZW</option><option value="xy">XY</option><option value="xz">XZ</option><option value="yz">YZ</option></select></label>
+<label>4D rotation <input id="angle" type="range" min="0" max="6.283" step=".01" value="0"></label>
+<label>3D horizontal rotation <input id="yaw" type="range" min="-3.14" max="3.14" step=".01" value="0"></label>
+<label>3D vertical rotation <input id="pitch" type="range" min="-1.5" max="1.5" step=".01" value=".15"></label>
+<label>Training timeline <input id="time" type="range" min="0" max="0" step="1" value="0"></label>
+<button id="play" type="button">Play timeline</button>
+<div class="stat" id="model">No model loaded</div>
+<div class="stat" id="counts">0 nodes · 0 edges</div>
+<div class="stat muted" id="provenance">Data provenance appears here.</div>
+</aside>
+</main>
+<footer><small>W is a visualization coordinate, not a learned fourth spatial axis. Missing activations and weights remain missing. No model is trained by this viewer.</small></footer>
+<script>
+(() => {
+const canvas=document.getElementById('scene'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+let snapshots=[],timer=null;
+function resize(){const dpr=window.devicePixelRatio||1;canvas.width=Math.max(1,canvas.clientWidth*dpr);canvas.height=Math.max(1,canvas.clientHeight*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);draw()}
+function rotate4(p,a,plane){const axes={xy:[0,1],xz:[0,2],xw:[0,3],yz:[1,2],yw:[1,3],zw:[2,3]},[i,j]=axes[plane]||axes.xw,q=p.slice(),c=Math.cos(a),s=Math.sin(a);q[i]=p[i]*c-p[j]*s;q[j]=p[i]*s+p[j]*c;return q}
+function project4(p){const d=4,den=d-p[3],k=d/Math.max(.15,den);return [p[0]*k,p[1]*k,p[2]*k]}
+function project3(p,w,h){const yaw=+$('yaw').value,pitch=+$('pitch').value,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);let [x,y,z]=p;const x1=x*cy-z*sy,z1=x*sy+z*cy,y1=y*cp-z1*sp,z2=y*sp+z1*cp;const scale=190/(4+z2);return [w/2+x1*scale,h/2-y1*scale,scale]}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight;ctx.clearRect(0,0,w,h);
+ const snap=snapshots[+$('time').value];if(!snap){ctx.fillStyle='#9aaac2';ctx.textAlign='center';ctx.fillText('Load a NeuralFieldSnapshot export to begin',w/2,h/2);return}
+ const angle=+$('angle').value,plane=$('plane').value,positions=new Map();
+ for(const node of snap.nodes||[]){const p=project3(project4(rotate4(node.coordinates,angle,plane)),w,h);positions.set(node.id,p)}
+ ctx.lineWidth=1;
+ for(const edge of snap.edges||[]){const a=positions.get(edge.source),b=positions.get(edge.target);if(!a||!b)continue;const known=Number.isFinite(edge.weight);ctx.strokeStyle=known?'rgba(91,174,255,'+Math.min(.75,.12+Math.abs(edge.weight)*.35)+')':'rgba(130,145,165,.12)';ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}
+ for(const node of snap.nodes||[]){const p=positions.get(node.id);if(!p)continue;const r=Math.max(2,Math.min(8,3+p[2]*.8));ctx.fillStyle=node.activation_status==='captured'?'#62d6b3':'#8ba6c8';ctx.beginPath();ctx.arc(p[0],p[1],r,0,Math.PI*2);ctx.fill()}
+ $('model').textContent=snap.model_type+' · '+snap.architecture+' · step '+(snap.training_step??'not recorded');
+ $('counts').textContent=(snap.nodes||[]).length+' nodes · '+(snap.edges||[]).length+' edges';
+ $('provenance').textContent='Activations: '+(snap.provenance?.activation_source||'unknown')+' | Weights: '+(snap.provenance?.edge_weight_source||'unknown');
+}
+function load(data){snapshots=Array.isArray(data)?data:[data];snapshots=snapshots.filter(x=>x&&Array.isArray(x.nodes)&&Array.isArray(x.edges));$('time').max=Math.max(0,snapshots.length-1);$('time').value=0;draw()}
+$('file').addEventListener('change',async e=>{const f=e.target.files?.[0];if(!f)return;try{load(JSON.parse(await f.text()))}catch(err){$('model').textContent='Invalid snapshot JSON: '+err.message}});
+for(const id of ['plane','angle','yaw','pitch','time'])$(id).addEventListener('input',draw);
+$('play').addEventListener('click',()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='Play timeline';return}if(snapshots.length<2)return; $('play').textContent='Pause timeline';timer=setInterval(()=>{const next=(+$('time').value+1)%snapshots.length;$('time').value=next;draw()},700)});
+window.addEventListener('resize',resize);resize();
+})();
+</script>
+</body>
+</html>
