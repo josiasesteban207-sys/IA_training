@@ -83,3 +83,9 @@ def test_high_resource_pressure_adds_warning():
     decision = engine(level="alto").decidir("clasificacion", 1000)
 
     assert any("carga del sistema es alta" in item for item in decision.recomendaciones)
+
+
+
+def test_target_precision_rejects_integer_that_overflows_float():
+    with pytest.raises(ValueError, match="precision_objetivo"):
+        engine().decidir("clasificacion", 100, precision_objetivo=10**10000)
