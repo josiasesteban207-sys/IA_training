@@ -49,7 +49,10 @@ class TrainingDecisionEngine:
             raise ValueError("tamano_dataset debe ser un entero no negativo.")
         if isinstance(precision_objetivo, bool) or not isinstance(precision_objetivo, (int, float)):
             raise ValueError("precision_objetivo debe ser numérica.")
-        precision = float(precision_objetivo)
+        try:
+            precision = float(precision_objetivo)
+        except OverflowError as error:
+            raise ValueError("precision_objetivo debe ser finita y estar entre 0 y 1.") from error
         if not math.isfinite(precision) or not 0.0 <= precision <= 1.0:
             raise ValueError("precision_objetivo debe ser finita y estar entre 0 y 1.")
         if not isinstance(permitir_hibrido, bool):
