@@ -12,6 +12,7 @@ Plataforma multimodelo para preparar datasets, entrenar, evaluar, optimizar, reg
 - Exportación ONNX y reporte de evaluación.
 - Seguimiento de hardware, recursos, experimentos y checkpoints en los módulos `core/`.
 - Ledger durable de ejecución supervisada con journal append-only, cadena SHA-256 y recuperación sin reintentos automáticos.
+- Evaluador de preparación de plataforma de solo lectura, con estados agregados y huella reproducible.
 
 El modo híbrido está en fase experimental y no se presenta como flujo de producción. Los modelos faciales son clasificadores de patrones visuales, no detectores fiables del estado emocional interno ni herramientas clínicas.
 
@@ -156,23 +157,24 @@ Consulta [docs/LLM_EVALUATION_ROBUSTNESS.md](docs/LLM_EVALUATION_ROBUSTNESS.md) 
 
 ## Calibración y confiabilidad de puntuaciones LLM
 
-Consulta [docs/LLM_EVALUATION_CALIBRATION.md](docs/LLM_EVALUATION_CALIBRATION.md) para métricas de error frente a referencias humanas, curvas de confiabilidad, señales de sobreconfianza y subconfianza, y reportes consolidados de revisión.
+Consulta [docs/LLM_EVALUATION_CALIBRATION.md](docs/LLM_EVALUATION_CALIBRATION.md) para métricas de error frente a referencias humanas, curvas de confiabilidad, señales de sobreconfianza y subconfianza, y reportes consolidados de revisión humana.
 
 ## Monitorización de drift en evaluaciones LLM
 
 Consulta [docs/LLM_EVALUATION_DRIFT.md](docs/LLM_EVALUATION_DRIFT.md) para perfiles de distribución de puntuaciones, métricas PSI y Jensen-Shannon, detección temporal de cambios persistentes e informes de revisión humana.
 
-
 ## Automatización supervisada
 
 Consulta [docs/SUPERVISED_AUTOMATION.md](docs/SUPERVISED_AUTOMATION.md) para políticas allowlist, planes dry-run, aprobación humana ligada al hash del plan, ejecución idempotente mediante adaptadores explícitos y rollback condicionado. El módulo no ejecuta comandos ni despliega modelos por su cuenta.
-
 
 ## Workflows de automatización supervisada
 
 Consulta [docs/AUTOMATION_WORKFLOWS.md](docs/AUTOMATION_WORKFLOWS.md) para definición de workflows DAG, compilación de planes dry-run, aprobación humana por paso y orquestación secuencial fail-fast.
 
-
 ## Coordinación durable de workflows
 
-Consulta `docs/DURABLE_WORKFLOW_EXECUTION.md` para la integración de workflows DAG con el journal durable, registro previo a cada acción, conciliación por paso y recuperación que nunca reanuda ni reintenta automáticamente.
+Consulta [docs/DURABLE_WORKFLOW_EXECUTION.md](docs/DURABLE_WORKFLOW_EXECUTION.md) para la integración de workflows DAG con el journal durable, registro previo a cada acción, conciliación por paso y recuperación que nunca reanuda ni reintenta automáticamente.
+
+## Preparación y observabilidad de plataforma
+
+Consulta [docs/PLATFORM_READINESS.md](docs/PLATFORM_READINESS.md) para agregar estados declarados de los subsistemas, identificar bloqueos y advertencias y generar informes reproducibles sin ejecutar acciones.
