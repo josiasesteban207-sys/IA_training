@@ -126,7 +126,7 @@ def test_sklearn_adapter_extracts_real_fitted_coefficients():
     import numpy as np
     from sklearn.neural_network import MLPClassifier
 
-    model = MLPClassifier(hidden_layer_sizes=(3,), random_state=7, max_iter=20)
+    model = MLPClassifier(hidden_layer_sizes=(3,), random_state=7, solver="lbfgs", max_iter=500)
     model.fit(np.asarray([[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]]), np.asarray([0, 1, 1, 0]))
     snapshot = SklearnMLPAdapter().capture(model)
 
