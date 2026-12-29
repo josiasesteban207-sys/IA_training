@@ -144,3 +144,13 @@ def test_torch_embedding_is_feature_topology_not_fabricated_dense_edges():
     assert len(snapshot.nodes) == 5
     assert snapshot.edges == []
     assert all(node["activation_status"] == "not_captured" for node in snapshot.nodes)
+
+
+def test_snapshot_rejects_missing_coordinate_and_boolean_step():
+    with pytest.raises(ValueError):
+        NeuralFieldSnapshot(
+            "bad", "now", "test", "model",
+            nodes=[{"id": "a", "coordinates": [0, 0, None, 0], "activation": None}],
+        )
+    with pytest.raises(TypeError):
+        NeuralFieldSnapshot("bad", "now", "test", "model", training_step=True)
