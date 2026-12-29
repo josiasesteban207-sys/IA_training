@@ -1,296 +1,158 @@
-from dataclasses import dataclass
+"""Conservative training decisions based on observed resource capacity."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+from typing import Any
 
 
 @dataclass
 class TrainingDecision:
-
     tipo_entrenamiento: str
-
     estrategia: str
-
     framework: str
-
     dispositivo: str
-
     confianza: float
-
     motivo: str
-
-    recomendaciones: list[str]
+    recomendaciones: list[str] = field(default_factory=list)
 
 
 class TrainingDecisionEngine:
+    """Advisory planner that fails closed when capacity is unknown or critical.
 
-    def __init__(
+    Confidence is a heuristic decision score, not a calibrated probability or
+    a prediction of model accuracy.
+    """
 
-        self,
-
-        hardware,
-
-        resources
-
-    ):
-
+    def __init__(self, hardware: Any, resources: Any):
         self.hardware = hardware
-
         self.resources = resources
 
-    # =====================================
-    # DECIDIR
-    # =====================================
+    @staticmethod
+    def _resource_level(resources: Any) -> str:
+        value = getattr(resources, "nivel_recursos", "desconocido")
+        value = getattr(value, "value", value)
+        return str(value).strip().lower()
 
-    def decidir(
-
-        self,
-
-        tipo_tarea,
-
-        tamano_dataset,
-
-        precision_objetivo=0.90,
-
-        permitir_hibrido=False
-
-    ):
-
+    @staticmethod
+    def _validate_inputs(
+        tipo_tarea: str,
+        tamano_dataset: int,
+        precision_objetivo: float,
+        permitir_hibrido: bool,
+    ) -> tuple[str, int, float]:
+        if not isinstance(tipo_tarea, str) or not tipo_tarea.strip():
+            raise ValueError("tipo_tarea debe ser un texto no vacío.")
+        if isinstance(tamano_dataset, bool) or not isinstance(tamano_dataset, int):
+            raise ValueError("tamano_dataset debe ser un entero no negativo.")
+        if tamano_dataset < 0:
+            raise ValueError("tamano_dataset debe ser un entero no negativo.")
+        if isinstance(precision_objetivo, bool) or not isinstance(precision_objetivo, (int, float)):
+            raise ValueError("precision_objetivo debe ser numérica.")
+        precision = float(precision_objetivo)
+        if not math.isfinite(precision) or not 0.0 <= precision <= 1.0:
+            raise ValueError("precision_objetivo debe ser finita y estar entre 0 y 1.")
+        if not isinstance(permitir_hibrido, bool):
+            raise ValueError("permitir_hibrido debe ser booleano.")
         if permitir_hibrido:
             raise NotImplementedError(
                 "La decisión híbrida no está habilitada hasta validar su motor. "
                 "Selecciona ML o DL."
             )
+        return tipo_tarea.strip(), tamano_dataset, precision
 
-        recomendaciones = []
+    def decidir(
+        self,
+        tipo_tarea: str,
+        tamano_dataset: int,
+        precision_objetivo: float = 0.90,
+        permitir_hibrido: bool = False,
+    ) -> TrainingDecision:
+        task, dataset_size, target_precision = self._validate_inputs(
+            tipo_tarea, tamano_dataset, precision_objetivo, permitir_hibrido
+        )
 
-        # =================================
-        # DATASET PEQUEÑO
-        # =================================
-
-        if tamano_dataset < 5000:
-
-            tipo = "ml"
-
-            estrategia = (
-
-                "machine_learning"
-
+        level = self._resource_level(self.resources)
+        if level in {"critico", "critical", "desconocido", "unknown"}:
+            raise RuntimeError(
+                f"Planificación bloqueada: el nivel de recursos es {level!r}."
             )
 
-            framework = (
+        can_ml = getattr(self.resources, "puede_ml", False) is True
+        can_dl = (
+            getattr(self.resources, "puede_dl", False) is True
+            and getattr(self.resources, "gpu_disponible", False) is True
+            and getattr(self.hardware, "cuda_disponible", False) is True
+        )
 
-                "scikit-learn"
-
+        if not can_ml and not can_dl:
+            raise RuntimeError(
+                "Planificación bloqueada: no hay capacidad ML/DL confirmada "
+                "por las métricas disponibles."
             )
 
-            dispositivo = "cpu"
-
-            confianza = 0.90
-
-            motivo = (
-
-                "El dataset es pequeño. "
-                "Machine Learning ofrece "
-                "una relación adecuada entre "
-                "velocidad y precisión."
-
+        recommendations: list[str] = []
+        if level in {"alto", "high"}:
+            recommendations.append(
+                "La carga del sistema es alta; confirma recursos libres antes de iniciar."
             )
 
-            recomendaciones.append(
-
-                "Se recomienda ML para reducir "
-                "tiempo de entrenamiento."
-
-            )
-
-        # =================================
-        # DATASET GRANDE + GPU
-        # =================================
-
-        elif (
-
-            tamano_dataset >= 50000
-
-            and
-
-            self.resources.gpu_disponible
-
-            and
-
-            self.hardware.cuda_disponible
-
-        ):
-
-            tipo = "dl"
-
-            estrategia = (
-
-                "deep_learning"
-
-            )
-
+        # Large datasets may benefit from DL, but only when measured GPU capacity
+        # is explicitly approved by the resource manager.
+        if dataset_size >= 50_000 and can_dl:
+            training_type = "dl"
+            strategy = "deep_learning"
             framework = "pytorch"
-
-            dispositivo = "cuda"
-
-            confianza = 0.95
-
-            motivo = (
-
-                "El dataset es grande y existe "
-                "una GPU compatible con CUDA."
-
+            device = "cuda"
+            confidence = 0.90
+            reason = (
+                f"El dataset tiene {dataset_size} registros y las métricas "
+                "confirman capacidad DL y CUDA."
             )
-
-            recomendaciones.append(
-
-                "Se recomienda utilizar GPU "
-                "para acelerar DL."
-
+            recommendations.append(
+                "Vigila la VRAM durante el entrenamiento; la capacidad observada puede cambiar."
             )
-
-        # =================================
-        # HÍBRIDO
-        # =================================
-
-        elif (
-
-            permitir_hibrido
-
-            and
-
-            precision_objetivo >= 0.95
-
-            and
-
-            self.resources.gpu_disponible
-
-        ):
-
-            tipo = "hibrido"
-
-            estrategia = (
-
-                "ml_dl_hibrido"
-
+        elif can_ml:
+            training_type = "ml"
+            strategy = "machine_learning"
+            framework = "scikit-learn"
+            device = "cpu"
+            confidence = 0.88 if dataset_size < 5_000 else 0.82
+            reason = (
+                f"Se selecciona ML para la tarea {task!r}; la capacidad ML "
+                "está confirmada por las métricas disponibles."
             )
-
-            framework = (
-
-                "scikit-learn+pytorch"
-
+            if dataset_size >= 50_000 and not can_dl:
+                recommendations.append(
+                    "No se confirmó capacidad DL con CUDA; se usa ML como alternativa."
+                )
+            elif target_precision >= 0.95:
+                recommendations.append(
+                    "El objetivo de precisión es alto; debe validarse con evaluación independiente."
+                )
+        elif can_dl:
+            training_type = "dl"
+            strategy = "deep_learning"
+            framework = "pytorch"
+            device = "cuda"
+            confidence = 0.78
+            reason = (
+                "La capacidad ML no está confirmada, pero sí hay capacidad DL "
+                "y CUDA observadas."
             )
-
-            dispositivo = (
-
-                "cuda"
-
+            recommendations.append(
+                "Elige una arquitectura y batch size compatibles con la VRAM disponible."
             )
-
-            confianza = 0.92
-
-            motivo = (
-
-                "El objetivo de precisión es alto "
-                "y existe capacidad para combinar "
-                "ML y DL."
-
-            )
-
-            recomendaciones.append(
-
-                "Se recomienda comparar ML y DL "
-                "para seleccionar el mejor modelo."
-
-            )
-
-        # =================================
-        # CPU SIN GPU
-        # =================================
-
         else:
-
-            tipo = "ml"
-
-            estrategia = (
-
-                "machine_learning"
-
-            )
-
-            framework = (
-
-                "scikit-learn"
-
-            )
-
-            dispositivo = "cpu"
-
-            confianza = 0.85
-
-            motivo = (
-
-                "No existe una GPU compatible "
-                "disponible. Se prioriza ML "
-                "para reducir el costo computacional."
-
-            )
-
-            recomendaciones.append(
-
-                "Se recomienda ML debido a "
-                "la ausencia de GPU CUDA."
-
-            )
-
-        # =================================
-        # RECURSOS LIMITADOS
-        # =================================
-
-        if (
-
-            self.resources.nivel_recursos
-
-            == "critico"
-
-        ):
-
-            recomendaciones.append(
-
-                "Los recursos actuales son "
-                "críticos. Se recomienda esperar "
-                "antes de iniciar entrenamiento."
-
-            )
-
-        elif (
-
-            self.resources.nivel_recursos
-
-            == "alto"
-
-        ):
-
-            recomendaciones.append(
-
-                "El sistema presenta alta carga. "
-                "Se recomienda reducir el consumo "
-                "antes de entrenar."
-
-            )
+            # Defensive guard in case the selection policy is extended later.
+            raise RuntimeError("No existe una modalidad de entrenamiento autorizada.")
 
         return TrainingDecision(
-
-            tipo_entrenamiento=tipo,
-
-            estrategia=estrategia,
-
+            tipo_entrenamiento=training_type,
+            estrategia=strategy,
             framework=framework,
-
-            dispositivo=dispositivo,
-
-            confianza=confianza,
-
-            motivo=motivo,
-
-            recomendaciones=recomendaciones
-
+            dispositivo=device,
+            confianza=confidence,
+            motivo=reason,
+            recomendaciones=recommendations,
         )
