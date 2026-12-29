@@ -133,3 +133,14 @@ def test_sklearn_adapter_extracts_real_fitted_coefficients():
     assert snapshot.provenance["edge_weight_source"] == "coefs_"
     assert len(snapshot.edges) == sum(matrix.size for matrix in model.coefs_)
     assert snapshot.edges[0]["weight"] == pytest.approx(float(model.coefs_[0][0, 0]))
+
+
+def test_torch_embedding_is_feature_topology_not_fabricated_dense_edges():
+    torch = pytest.importorskip("torch")
+    from torch import nn
+
+    model = nn.Embedding(num_embeddings=12, embedding_dim=5)
+    snapshot = TorchModelAdapter().capture(model)
+    assert len(snapshot.nodes) == 5
+    assert snapshot.edges == []
+    assert all(node["activation_status"] == "not_captured" for node in snapshot.nodes)
