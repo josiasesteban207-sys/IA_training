@@ -78,9 +78,9 @@ class TorchModelAdapter:
             raise TypeError("model must be a torch.nn.Module")
 
         leaf_modules = [
-            (name, module)
+            (name or "__root__", module)
             for name, module in model.named_modules()
-            if name and not any(module.children())
+            if not any(module.children())
         ]
         activations: dict[str, dict[str, Any]] = {}
         handles = []
