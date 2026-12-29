@@ -171,3 +171,43 @@ def test_dl_engine_persists_calibration_and_reuses_after_three_runs(tmp_path):
     assert forecast["calibration_samples"] >= 3
     assert forecast["duration_calibrated"] is True
     assert forecast["estimated_duration_seconds"] is not None
+
+
+def test_dl_engine_records_opt_in_neural_field_epoch_snapshots(tmp_path):
+    import json
+
+    dataset = _dataset(tmp_path / "images")
+    artifacts = tmp_path / "models"
+    registry = TrainingEngineRegistry()
+    registry.register(PyTorchDLEngine())
+
+    result = registry.run(_request(
+        dataset,
+        artifacts,
+        neural_field_enabled=True,
+        neural_field_capture_activations=True,
+        neural_field_capture_interval=1,
+    ))
+
+    timeline_path = artifacts / "telemetry" / "neural_field.jsonl"
+    assert result.metadata["neural_field_enabled"] is True
+    assert result.metadata["neural_field_warning"] is None
+    assert result.metadata["neural_field_timeline_path"] == str(timeline_path)
+    snapshots = [json.loads(line) for line in timeline_path.read_text(encoding="utf-8").splitlines()]
+    assert len(snapshots) == 1
+    assert snapshots[0]["training_step"] == 1
+    assert snapshots[0]["provenance"]["activation_source"] == "explicit_forward_pass"
+    assert snapshots[0]["nodes"]
+    assert snapshots[0]["edges"]
+    assert "sample_input" not in json.dumps(snapshots[0])
+
+
+def test_dl_engine_requires_neural_field_opt_in_for_activation_capture(tmp_path):
+    dataset = _dataset(tmp_path / "images")
+    request = _request(
+        dataset,
+        tmp_path / "models",
+        neural_field_capture_activations=True,
+    )
+    with pytest.raises(ValueError, match="requiere neural_field_enabled"):
+        PyTorchDLEngine().validate(request)
