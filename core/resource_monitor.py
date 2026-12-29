@@ -78,10 +78,10 @@ class ResourceMonitor:
             if not torch.cuda.is_available():
                 return False, None, None, None
             device = torch.cuda.current_device()
-            properties = torch.cuda.get_device_properties(device)
-            used = float(torch.cuda.memory_allocated(device) / (1024 ** 3))
-            total = float(properties.total_memory / (1024 ** 3))
-            # PyTorch does not expose total device utilization reliably.
+            free_bytes, total_bytes = torch.cuda.mem_get_info(device)
+            used = float((total_bytes - free_bytes) / (1024 ** 3))
+            total = float(total_bytes / (1024 ** 3))
+            # Device utilization percentage is not exposed reliably by PyTorch.
             return True, None, used, total
         except (ImportError, RuntimeError, OSError, AttributeError):
             return False, None, None, None
