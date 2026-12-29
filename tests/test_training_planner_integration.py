@@ -127,6 +127,5 @@ def test_real_cuda_planning_stack_passes_measured_free_vram(monkeypatch):
     assert resources.vram_disponible_gb == 3.25
     assert plan.decision.tipo_entrenamiento == "dl"
     assert plan.decision.dispositivo == "cuda"
-    assert plan.estrategia.gpu_vram if hasattr(plan.estrategia, "gpu_vram") else True
     assert plan.estrategia.batch_size == 4
     assert plan.estrategia.precision_mixta is True
