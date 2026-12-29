@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import math
 from typing import Any
 
 
@@ -53,7 +52,7 @@ class DatasetPreparationEngine:
         plan = PreparationPlan()
         if duplicates:
             plan.acciones.append(PreparationAction(
-                "revisar_duplicados",
+                "eliminar_duplicados",
                 "Revisar archivos duplicados antes de decidir cuáles conservar.",
                 "alta",
                 False,
@@ -67,7 +66,7 @@ class DatasetPreparationEngine:
             ))
         if len(counts) >= 2 and min(counts) > 0 and max(counts) / min(counts) > 3:
             plan.acciones.append(PreparationAction(
-                "revisar_desbalance",
+                "balancear_clases",
                 "Existe un desbalance significativo entre clases; evaluar una estrategia sin alterar la partición de test.",
                 "media",
                 False,
