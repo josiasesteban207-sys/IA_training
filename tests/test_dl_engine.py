@@ -201,6 +201,16 @@ def test_dl_engine_records_opt_in_neural_field_epoch_snapshots(tmp_path):
     assert snapshots[0]["edges"]
     assert "sample_input" not in json.dumps(snapshots[0])
 
+    # The viewer consumes the exported JSON array, not the append-only JSONL file.
+    from core.visualization.neural_field import SnapshotTimeline
+
+    viewer_export = artifacts / "telemetry" / "neural_field.json"
+    SnapshotTimeline(timeline_path).export_json(viewer_export)
+    viewer_snapshots = json.loads(viewer_export.read_text(encoding="utf-8"))
+    assert len(viewer_snapshots) == 1
+    assert viewer_snapshots[0]["snapshot_id"] == snapshots[0]["snapshot_id"]
+    assert viewer_snapshots[0]["nodes"] and viewer_snapshots[0]["edges"]
+
 
 def test_dl_engine_requires_neural_field_opt_in_for_activation_capture(tmp_path):
     dataset = _dataset(tmp_path / "images")
