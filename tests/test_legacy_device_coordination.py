@@ -108,7 +108,7 @@ def test_coordinator_rejects_duplicate_training_and_releases_exact_reservation()
     assert assignment.estado == "ejecutando"
     with pytest.raises(ValueError):
         coordinator.asignar("train-1", "model-2", device.id)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(ValueError):
         coordinator.finalizar("missing")
     coordinator.finalizar("train-1")
     assert assignment.estado == "completado"
