@@ -19,7 +19,9 @@ X/Y/Z/W are visualization-embedding coordinates, not additional learned axes of 
 
 - Activations are not_captured unless the caller explicitly supplies sample_input to TorchModelAdapter.capture.
 - Activation capture performs one evaluation-mode forward pass under no_grad, restores the original training/evaluation state, and does not call an optimizer.
-- Parameter-derived edge weights are absolute-value summaries of actual parameters. They are not gradients and do not imply causal importance.
+- Parameter-derived edge weights preserve the signed values of actual Linear/Conv parameters; convolution kernels are averaged over spatial kernel axes. They are not gradients and do not imply causal importance.
+- Edges are emitted only when a known prior feature width matches a supported Linear/Conv input width. Unknown or grouped-convolution mappings are omitted rather than guessed.
+- Displayed units represent output features/channels where the adapter can establish their width. They are not necessarily individual biological-style neurons. Per-unit activation summaries are captured independently; a layer-wide mean is never copied to every unit.
 - Missing values remain None with explicit status. No random or fabricated activations, weights, losses, or metrics are generated.
 - Large models are bounded by adapter node/edge limits.
 
@@ -28,8 +30,8 @@ X/Y/Z/W are visualization-embedding coordinates, not additional learned axes of 
 | Family | Support | Limitations |
 |---|---|---|
 | PyTorch MLP / Linear | Structure and parameter edges | Activations require explicit sample input |
-| PyTorch CNN 1D/2D/3D | Leaf-module structure and supported weight tensors | Channel-level abstraction, not every spatial activation |
-| Other PyTorch modules | Generic leaf-module inventory | Unsupported weight layouts are not drawn as weighted edges |
+| PyTorch CNN 1D/2D/3D | Output-channel topology, explicit per-channel activation summaries, supported convolution parameter edges | Spatial activations are reduced across batch/spatial axes; grouped-convolution edges are omitted |
+| Other PyTorch modules | Generic leaf-module inventory and known feature widths (for example embeddings and normalization layers) | Unsupported parameter layouts are not drawn as weighted edges; unknown feature widths remain unrepresented |
 | scikit-learn MLPClassifier / MLPRegressor | Fitted coefs_ topology and coefficients | Activation capture not exposed |
 | LLM / transformer | PyTorch module inventory when loaded as nn.Module | Token, attention-head and KV-cache semantics need dedicated adapter |
 | ONNX / remote models | Not implemented | Dedicated adapters and provenance contracts required |
@@ -47,9 +49,13 @@ timeline.export_json("runs/neural_field/export.json")
 
 Do not pass sensitive user data as sample_input unless its use is authorized. Prefer a representative synthetic or consented validation batch and avoid retaining raw inputs. Only activation summaries are retained.
 
+## Current viewer and integration boundaries
+
+The included Canvas viewer loads exported JSON snapshots, rotates the W coordinate in any supported 4D plane, rotates the projected 3D scene, and scrubs/plays the ordered snapshot list. It does not train models or automatically attach itself to a training engine. Snapshot capture must currently be called explicitly by the training workflow.
+
 ## Roadmap
 
-1. Add the interactive WebGL/Canvas viewer with layer filtering, edge thresholds, W-plane rotation, and a temporal scrubber consuming exported snapshots.
-2. Add dedicated transformer, ONNX, and remote-runtime adapters.
-3. Add training callbacks that record snapshots at configured intervals.
-4. Add adapter-specific tests using tiny real models and optional-dependency markers.
+1. Add training callbacks that record snapshots at configured intervals without retaining raw sample inputs.
+2. Add dedicated transformer semantics (attention heads, token dimensions and KV-cache metadata).
+3. Add ONNX and remote-runtime adapters with explicit capability/provenance contracts.
+4. Add browser automation and larger-model performance tests.
