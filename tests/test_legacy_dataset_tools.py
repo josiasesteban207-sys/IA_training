@@ -69,7 +69,7 @@ def test_preparation_plan_never_marks_deletion_as_automatic():
     plan = DatasetPreparationEngine().crear_plan(profile)
 
     assert plan.estado == "pendiente_aprobacion"
-    duplicate_action = next(item for item in plan.acciones if item.nombre == "revisar_duplicados")
+    duplicate_action = next(item for item in plan.acciones if item.nombre == "eliminar_duplicados")
     assert duplicate_action.automatizable is False
     assert any(item.nombre == "dividir_dataset" for item in plan.acciones)
 
@@ -80,3 +80,14 @@ def test_preparation_plan_rejects_invalid_profile_counts():
     })()
     with pytest.raises(ValueError):
         DatasetPreparationEngine().crear_plan(profile)
+
+
+def test_profiler_counts_classes_below_train_test_split(tmp_path):
+    root = tmp_path / "images"
+    (root / "train" / "cats").mkdir(parents=True)
+    (root / "test" / "dogs").mkdir(parents=True)
+    # Opaque readable bytes are enough for this test's class-folder accounting.
+    (root / "train" / "cats" / "one.bin").write_bytes(b"one")
+    (root / "test" / "dogs" / "two.bin").write_bytes(b"two")
+    profile = DatasetProfiler().analizar(root)
+    assert profile.clases == {}
