@@ -1,4 +1,4 @@
-"""Consola principal de IA_TRAINER."""
+"""Consola principal de AI_TRAINER."""
 from __future__ import annotations
 
 import subprocess
@@ -6,9 +6,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PROCESSING_DIR = ROOT / "processing"
-if str(PROCESSING_DIR) not in sys.path:
-    sys.path.insert(0, str(PROCESSING_DIR))
 
 
 def _run(command: list[str]) -> int:
@@ -80,20 +77,30 @@ def ver_experimentos() -> None:
 
 
 def investigar() -> None:
-    from research.researcher import AIResearcher
+    from processing.research.researcher import AIResearcher
     tema = input("\n¿Sobre qué tema quieres investigar?: ").strip()
     if not tema:
         print("Debes escribir un tema.")
         return
-    resultados = AIResearcher().investigar(tema)
+    researcher = AIResearcher()
+    try:
+        resultados = researcher.investigar(tema)
+    except RuntimeError as error:
+        print(f"No se pudo completar la investigación: {error}")
+        return
     for numero, resultado in enumerate(resultados, start=1):
-        print(f"{numero}. {resultado.url}")
+        print(f"{numero}. {resultado.titulo}")
+        print(f"   {resultado.url}")
+        if resultado.descripcion:
+            print(f"   {resultado.descripcion}")
+    if researcher.errors:
+        print(f"\nAviso: {len(researcher.errors)} consulta(s) no pudieron completarse.")
 
 
 def main() -> None:
     while True:
         print("\n" + "=" * 56)
-        print("                    IA_TRAINER")
+        print("                    AI_TRAINER")
         print("=" * 56)
         print("1. Entrenar modelo facial de GISAM")
         print("2. Descargar FER-2013 desde KaggleHub")

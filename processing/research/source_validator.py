@@ -1,10 +1,13 @@
+"""Policy-aware validation of candidate research sources."""
+from __future__ import annotations
+
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from rules.policies import TrainingPolicy
 
 
-@dataclass
+@dataclass(frozen=True)
 class Source:
     titulo: str
     url: str
@@ -13,7 +16,7 @@ class Source:
     tiene_referencias: bool = False
 
 
-@dataclass
+@dataclass(frozen=True)
 class ValidationResult:
     aprobada: bool
     puntuacion: int
@@ -22,161 +25,122 @@ class ValidationResult:
 
 
 class SourceValidator:
+    TRUSTED_SUFFIXES = (
+        ".edu", ".gov", ".org", "who.int", "fao.org", "apa.org",
+    )
 
     def __init__(self, policy: TrainingPolicy):
-
+        if policy is None:
+            raise ValueError("Se requiere una política de entrenamiento.")
         self.policy = policy
 
-    def validar(
-        self,
-        source: Source
-    ) -> ValidationResult:
+    @staticmethod
+    def _host_matches(host: str, configured: str) -> bool:
+        value = configured.strip().lower()
+        if not value:
+            return False
+        parsed = urlparse(value if "://" in value else "//" + value)
+        candidate = (parsed.hostname or "").rstrip(".")
+        return bool(candidate) and (host == candidate or host.endswith("." + candidate))
 
-        puntuacion = 0
-        razones = []
+    @classmethod
+    def _is_trusted_host(cls, host: str) -> bool:
+        for suffix in cls.TRUSTED_SUFFIXES:
+            if suffix.startswith("."):
+                if host.endswith(suffix):
+                    return True
+            elif host == suffix or host.endswith("." + suffix):
+                return True
+        return False
 
-        dominio = urlparse(
-            source.url
-        ).netloc.lower()
+    def validar(self, source: Source) -> ValidationResult:
+        reasons: list[str] = []
+        score = 0
 
-        # -------------------------
-        # 1. AUTOR
-        # -------------------------
+        raw_url = source.url.strip() if isinstance(source.url, str) else ""
+        parsed = urlparse(raw_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        valid_url = (
+            parsed.scheme in {"http", "https"}
+            and bool(host)
+            and parsed.username is None
+            and parsed.password is None
+        )
 
-        if source.autor:
-
-            puntuacion += 20
-
-            razones.append(
-                "La fuente tiene autor identificado."
+        if not valid_url:
+            return ValidationResult(
+                aprobada=False,
+                puntuacion=0,
+                nivel="BAJA",
+                razones=["La URL debe ser HTTP/HTTPS y contener un host válido."],
             )
 
+        blocked = any(
+            self._host_matches(host, item)
+            for item in self.policy.fuentes_bloqueadas
+        )
+        if blocked:
+            return ValidationResult(
+                aprobada=False,
+                puntuacion=0,
+                nivel="BAJA",
+                razones=["El dominio está bloqueado por la política."],
+            )
+
+        allowed_domains = [
+            item for item in self.policy.fuentes_permitidas if item.strip()
+        ]
+        allowlisted = (
+            not allowed_domains
+            or any(self._host_matches(host, item) for item in allowed_domains)
+        )
+        if not allowlisted:
+            reasons.append("El dominio no está incluido en la lista permitida.")
+
+        has_author = isinstance(source.autor, str) and bool(source.autor.strip())
+        has_date = isinstance(source.fecha, str) and bool(source.fecha.strip())
+
+        if has_author:
+            score += 20
+            reasons.append("La fuente identifica a su autor.")
         elif self.policy.exigir_autor:
+            reasons.append("Falta el autor requerido por la política.")
 
-            razones.append(
-                "La fuente no tiene autor."
-            )
-
-        # -------------------------
-        # 2. FECHA
-        # -------------------------
-
-        if source.fecha:
-
-            puntuacion += 15
-
-            razones.append(
-                "La fuente tiene fecha."
-            )
-
+        if has_date:
+            score += 15
+            reasons.append("La fuente incluye una fecha.")
         elif self.policy.exigir_fecha:
-
-            razones.append(
-                "La fuente no tiene fecha."
-            )
-
-        # -------------------------
-        # 3. REFERENCIAS
-        # -------------------------
+            reasons.append("Falta la fecha requerida por la política.")
 
         if source.tiene_referencias:
-
-            puntuacion += 25
-
-            razones.append(
-                "La fuente contiene referencias."
-            )
-
+            score += 25
+            reasons.append("La fuente declara referencias.")
         elif self.policy.exigir_referencias:
+            reasons.append("Faltan las referencias requeridas por la política.")
 
-            razones.append(
-                "La fuente no contiene referencias."
-            )
-
-        # -------------------------
-        # 4. DOMINIO CONFIABLE
-        # -------------------------
-
-        dominios_confiables = [
-
-            ".edu",
-            ".gov",
-            ".org",
-
-            "who.int",
-            "fao.org",
-            "apa.org"
-        ]
-
-        dominio_confiable = any(
-
-            dominio.endswith(
-                dominio_permitido
-            )
-
-            for dominio_permitido
-            in dominios_confiables
-
-        )
-
-        if dominio_confiable:
-
-            puntuacion += 30
-
-            razones.append(
-                "El dominio pertenece "
-                "a una categoría confiable."
-            )
-
+        trusted = self._is_trusted_host(host)
+        if trusted:
+            score += 30
+            reasons.append("El dominio pertenece a una categoría prioritaria.")
         else:
+            reasons.append("El dominio no pertenece a una categoría prioritaria.")
 
-            razones.append(
-                "El dominio no está "
-                "entre los dominios prioritarios."
-            )
+        if allowlisted and allowed_domains:
+            score += 10
+            reasons.append("El dominio cumple la lista permitida.")
 
-        # -------------------------
-        # 5. DETERMINAR NIVEL
-        # -------------------------
-
-        if puntuacion >= 75:
-
-            nivel = "ALTA"
-
-        elif puntuacion >= 50:
-
-            nivel = "MEDIA"
-
-        else:
-
-            nivel = "BAJA"
-
-        # -------------------------
-        # 6. DECISIÓN
-        # -------------------------
-
-        aprobada = (
-
-            puntuacion >= 75
-
-            and (
-
-                self.policy.permitir_contenido_no_verificado
-
-                or source.autor is not None
-
-            )
-
+        missing_required = (
+            (self.policy.exigir_autor and not has_author)
+            or (self.policy.exigir_fecha and not has_date)
+            or (self.policy.exigir_referencias and not source.tiene_referencias)
+        )
+        approved = (
+            allowlisted
+            and score >= 75
+            and (not missing_required or self.policy.permitir_contenido_no_verificado)
         )
 
-        return ValidationResult(
-
-            aprobada=aprobada,
-
-            puntuacion=puntuacion,
-
-            nivel=nivel,
-
-            razones=razones
-
-        )
+        level = "ALTA" if score >= 75 else "MEDIA" if score >= 50 else "BAJA"
+        if not approved:
+            reasons.append("La fuente no alcanza los criterios de aprobación.")
+        return ValidationResult(approved, score, level, reasons)
