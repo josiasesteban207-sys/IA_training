@@ -49,9 +49,24 @@ timeline.export_json("runs/neural_field/export.json")
 
 Do not pass sensitive user data as sample_input unless its use is authorized. Prefer a representative synthetic or consented validation batch and avoid retaining raw inputs. Only activation summaries are retained.
 
+## PyTorch DL engine integration
+
+The DL training engine records snapshots only when explicitly enabled in the TrainingRequest config:
+
+```python
+{
+    "neural_field_enabled": True,
+    "neural_field_capture_interval": 1,
+    "neural_field_capture_activations": False,
+    "neural_field_path": "runs/telemetry/neural_field.jsonl",
+}
+```
+
+Set `neural_field_capture_activations=True` only when activation summaries are required. The engine uses a single validation batch item for that epoch's capture and stores summary statistics, never the raw image tensor. If capture fails, the training run continues and reports a `neural_field_warning` in its result metadata.
+
 ## Current viewer and integration boundaries
 
-The included Canvas viewer loads exported JSON snapshots, rotates the W coordinate in any supported 4D plane, rotates the projected 3D scene, and scrubs/plays the ordered snapshot list. It does not train models or automatically attach itself to a training engine. Snapshot capture must currently be called explicitly by the training workflow.
+The included Canvas viewer loads exported JSON snapshots, rotates the W coordinate in any supported 4D plane, rotates the projected 3D scene, and scrubs/plays the ordered snapshot list. The PyTorch DL engine can now record one snapshot at configured epoch intervals when explicitly enabled. Activation capture remains a separate opt-in and uses one validation sample for summary extraction only; raw inputs are not written to the timeline.
 
 ## Roadmap
 
