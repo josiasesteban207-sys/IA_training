@@ -23,7 +23,7 @@ def _node_id(layer: int, index: int) -> str:
 
 def _output_width(module: Any, torch: Any) -> int | None:
     """Return a known output-feature width without guessing from arbitrary weights."""
-    for attribute in ("out_features", "out_channels", "num_features", "embedding_dim", "hidden_size", "d_model"):
+    for attribute in ("out_features", "out_channels", "num_features", "embedding_dim", "embed_dim", "hidden_size", "d_model"):
         value = getattr(module, attribute, None)
         if isinstance(value, int) and value > 0:
             return value
