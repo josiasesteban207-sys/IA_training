@@ -179,3 +179,16 @@ def test_job_metrics_reject_duplicate_normalized_names():
     manager.iniciar(job.id)
     with pytest.raises(ValueError, match="duplicado"):
         manager.actualizar_progreso(job.id, 1, {"loss": 0.5, " loss ": 0.4})
+
+def test_checkpoint_rejects_integer_metrics_that_overflow_float(tmp_path):
+    manager = CheckpointManager(tmp_path)
+    with pytest.raises(ValueError, match="finita"):
+        manager.registrar("job-a", 1, {"loss": 10**10000}, "model.pt")
+
+
+def test_job_rejects_integer_metrics_that_overflow_float():
+    manager = TrainingJobManager()
+    job = create_job(manager)
+    manager.iniciar(job.id)
+    with pytest.raises(ValueError, match="finita"):
+        manager.actualizar_progreso(job.id, 1, {"loss": 10**10000})
