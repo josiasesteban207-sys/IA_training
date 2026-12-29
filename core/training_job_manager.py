@@ -100,7 +100,12 @@ class TrainingJobManager:
     def crear_job(self, tipo, modelo, framework, dataset, configuracion) -> TrainingJob:
         if not isinstance(configuracion, dict):
             raise ValueError("configuracion debe ser un diccionario.")
-        config = deepcopy(configuracion)
+        try:
+            config = deepcopy(configuracion)
+        except Exception as error:
+            raise ValueError(
+                "configuracion debe contener valores que puedan copiarse de forma segura."
+            ) from error
         epochs = config.get("epochs", 1)
         if isinstance(epochs, bool) or not isinstance(epochs, int) or epochs <= 0:
             raise ValueError("configuracion['epochs'] debe ser un entero positivo.")
