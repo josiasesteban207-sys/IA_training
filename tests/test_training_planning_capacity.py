@@ -102,3 +102,12 @@ def test_strategy_rejects_integer_resource_and_precision_overflow():
             "ml", "scikit-learn", "modelo", "cpu", 0.0, 8.0, 4, 100,
             precision_objetivo=10**10000,
         )
+
+
+@pytest.mark.parametrize("free_vram", [float("nan"), float("inf"), 10**10000])
+def test_planner_blocks_non_finite_or_overflowing_free_vram(free_vram):
+    engine = FakeDecisionEngine(free_vram=free_vram)
+    with pytest.raises(RuntimeError, match="VRAM disponible"):
+        TrainingPlanner(engine, CaptureStrategy()).crear_plan(
+            "clasificacion", "modelo", 60_000
+        )
