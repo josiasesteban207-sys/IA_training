@@ -1,199 +1,142 @@
-from resource_monitor import ResourceMonitor
+"""Conservative compatibility scheduler for the legacy resource monitor."""
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import Any
+
+from core.resource_monitor import ResourceLevel, ResourceMonitor
+
+
 class SchedulerLevel(Enum):
-
     BAJO = "bajo"
-
     MEDIO = "medio"
-
     ALTO = "alto"
-
     CRITICO = "critico"
+    DESCONOCIDO = "desconocido"
+
 
 class SchedulerAction(Enum):
-
     CONTINUAR = "continuar"
-
     PAUSAR = "pausar"
-
     REANUDAR = "reanudar"
-
     REDUCIR_BATCH = "reducir_batch"
-
     CAMBIAR_CPU = "cambiar_cpu"
-
     CAMBIAR_GPU = "cambiar_gpu"
-
     MIGRAR_DISPOSITIVO = "migrar_dispositivo"
-
     CREAR_CHECKPOINT = "crear_checkpoint"
-
     DETENER = "detener"
 
 
 @dataclass
 class SchedulerDecision:
-
     accion: SchedulerAction
-
     nivel: SchedulerLevel
-
     motivo: str
-
-    recomendaciones: list[str] = field(
-        default_factory=list
-    )
-
+    recomendaciones: list[str] = field(default_factory=list)
     prioridad: int = 0
+
 
 @dataclass
 class ResourceStatus:
-    cpu_uso: float
-    ram_uso: float
-    ram_disponible_gb: float
+    cpu_uso: float | None
+    ram_uso: float | None
+    ram_disponible_gb: float | None
     gpu_disponible: bool
-    gpu_uso: float
-
-    vram_disponible_gb: float
+    gpu_uso: float | None
+    vram_disponible_gb: float | None
     puede_ml: bool
     puede_dl: bool
     puede_hibrido: bool
     nivel_recursos: SchedulerLevel
-    recomendaciones: list[str] = field(
-        default_factory=list
-        )
+    recomendaciones: list[str] = field(default_factory=list)
 
 
-    
 class ResourceScheduler:
-    
-    def __init__(self, hardware_profile):
+    """Advisory-only scheduler. It never launches or migrates training jobs."""
+
+    def __init__(self, hardware_profile: Any):
         self.resource_monitor = ResourceMonitor(hardware_profile)
-        
-    def obtener_recursos(self):
-        cpu_percent = self.resource_monitor.obtener_cpu()
-        ram_percent, ram_available_gb = self.resource_monitor.obtener_ram()
-        gpu_available, gpu_percent, vram_used_gb, vram_total_gb = self.resource_monitor.obtener_gpu()
 
+    def obtener_recursos(self) -> dict[str, Any]:
+        cpu = self.resource_monitor.obtener_cpu()
+        ram, ram_available = self.resource_monitor.obtener_ram()
+        gpu, gpu_usage, vram_used, vram_total = self.resource_monitor.obtener_gpu()
         return {
-            "cpu_percent": cpu_percent,
-            "ram_percent": ram_percent,
-            "ram_available_gb": ram_available_gb,
-            "gpu_available": gpu_available,
-            "gpu_percent": gpu_percent,
-            "vram_used_gb": vram_used_gb,
-            "vram_total_gb": vram_total_gb
+            "cpu_percent": cpu,
+            "ram_percent": ram,
+            "ram_available_gb": ram_available,
+            "gpu_available": gpu,
+            "gpu_percent": gpu_usage,
+            "vram_used_gb": vram_used,
+            "vram_total_gb": vram_total,
         }
-    def decidir_nivel(self, resource_status: ResourceStatus) -> SchedulerLevel:
 
-        if (
-            resource_status.cpu_uso >= 95
-            or
-            resource_status.ram_uso >= 95
-        ):
+    @staticmethod
+    def decidir_nivel(resource_status: ResourceStatus) -> SchedulerLevel:
+        observed = [
+            value for value in (resource_status.cpu_uso, resource_status.ram_uso)
+            if value is not None
+        ]
+        if not observed:
+            return SchedulerLevel.DESCONOCIDO
+        if any(value >= 95 for value in observed):
             return SchedulerLevel.CRITICO
-
-        if resource_status.puede_hibrido:
-                return SchedulerLevel.ALTO
-
-        if resource_status.puede_ml:
-                return SchedulerLevel.MEDIO
-
+        if any(value >= 80 for value in observed):
+            return SchedulerLevel.ALTO
+        if any(value >= 55 for value in observed):
+            return SchedulerLevel.MEDIO
         return SchedulerLevel.BAJO
 
-    def calculo(self):
-        hardware = self.resource_monitor.hardware
-        recursos = self.obtener_recursos()
-        cpu_uso = recursos["cpu_percent"]
-        ram_uso = recursos["ram_percent"]
-        ram_disponible_gb = recursos["ram_available_gb"]
-        gpu_disponible = hardware.gpu_disponible
-        gpu_uso = recursos["gpu_percent"] if gpu_disponible else 0.0
-        vram_disponible_gb = hardware.gpu_vram_gb - (recursos["vram_used_gb"] if recursos["vram_used_gb"] is not None else 0.0)
-        
-        puede_ml = (cpu_uso < 90 and ram_uso < 90)
-        puede_dl = (gpu_disponible and vram_disponible_gb >= 2 and gpu_uso < 90)
-        puede_hibrido = (puede_ml and puede_dl)
-        
-        nivel_recursos = self.decidir_nivel(ResourceStatus(
-            cpu_uso=cpu_uso,
-            ram_uso=ram_uso,
-            ram_disponible_gb=ram_disponible_gb,
-            gpu_disponible=gpu_disponible,
-            gpu_uso=gpu_uso,
-            vram_disponible_gb=vram_disponible_gb,
-            puede_ml=puede_ml,
-            puede_dl=puede_dl,
-            puede_hibrido=puede_hibrido,
-            nivel_recursos=SchedulerLevel.BAJO,  # Placeholder, will be updated
-            recomendaciones=[]
-        ))
-        
-        recomendaciones = []
-        if cpu_uso > 80:
-            recomendaciones.append("Reducir carga de CPU")
-        if ram_uso > 80:
-            recomendaciones.append("Liberar memoria RAM")
-        if gpu_disponible and gpu_uso > 80:
-            recomendaciones.append("Reducir carga de GPU")
-        
-        return ResourceStatus(
-            cpu_uso=cpu_uso,
-            ram_uso=ram_uso,
-            ram_disponible_gb=ram_disponible_gb,
-            gpu_disponible=gpu_disponible,
-            gpu_uso=gpu_uso,
-            vram_disponible_gb=vram_disponible_gb,
-            puede_ml=puede_ml,
-            puede_dl=puede_dl,
-            puede_hibrido=puede_hibrido,
-            nivel_recursos=nivel_recursos,
-            recomendaciones=recomendaciones
+    def calculo(self) -> ResourceStatus:
+        resources = self.obtener_recursos()
+        cpu = resources["cpu_percent"]
+        ram = resources["ram_percent"]
+        ram_available = resources["ram_available_gb"]
+        gpu = resources["gpu_available"]
+        vram_total = resources["vram_total_gb"]
+        vram_used = resources["vram_used_gb"]
+        free_vram = (
+            max(0.0, vram_total - vram_used)
+            if vram_total is not None and vram_used is not None
+            else None
         )
-    def decidir_nivel(self, resource_status: ResourceStatus) -> SchedulerLevel:
-        if resource_status.puede_hibrido:
-            return SchedulerLevel.ALTO
-        elif resource_status.puede_ml:
-            return SchedulerLevel.MEDIO
-        else:
-            return SchedulerLevel.BAJO
-    def decidir(self):
-        resource_status = self.calculo()
-        nivel = self.decidir_nivel(resource_status)
-        recomendaciones = resource_status.recomendaciones
 
-        if nivel == SchedulerLevel.CRITICO:
-            recomendaciones.append(
-                "El sistema está en un estado crítico. "
-                "Se recomienda detener procesos intensivos."
-            )
-        elif nivel == SchedulerLevel.ALTO:
-            recomendaciones.append(
-                "La utilización del sistema es alta."
-            )
-        else:
-            recomendaciones.append(
-                "Los recursos permiten ejecutar "
-                "entrenamiento."
-            )
+        ml_ok = cpu is not None and ram is not None and cpu < 90 and ram < 90
+        dl_ok = bool(gpu and free_vram is not None and free_vram >= 2.0)
+        # Hybrid engine remains intentionally blocked pending validation.
+        hybrid_ok = False
 
-        if not self.resource_monitor.hardware.gpu_disponible:
-            recomendaciones.append(
-                "No hay GPU CUDA disponible. "
-                "DL utilizará CPU."
-            )
-
-        return ResourceStatus(
-            cpu_uso=resource_status.cpu_uso,
-            ram_uso=resource_status.ram_uso,
-            ram_disponible_gb=resource_status.ram_disponible_gb,
-            gpu_disponible=resource_status.gpu_disponible,
-            gpu_uso=resource_status.gpu_uso,
-            vram_disponible_gb=resource_status.vram_disponible_gb,
-            puede_ml=resource_status.puede_ml,
-            puede_dl=resource_status.puede_dl,
-            puede_hibrido=resource_status.puede_hibrido,
-            nivel_recursos=nivel,
-            recomendaciones=recomendaciones
+        provisional = ResourceStatus(
+            cpu_uso=cpu,
+            ram_uso=ram,
+            ram_disponible_gb=ram_available,
+            gpu_disponible=gpu,
+            gpu_uso=resources["gpu_percent"],
+            vram_disponible_gb=free_vram,
+            puede_ml=ml_ok,
+            puede_dl=dl_ok,
+            puede_hibrido=hybrid_ok,
+            nivel_recursos=SchedulerLevel.DESCONOCIDO,
         )
+        provisional.nivel_recursos = self.decidir_nivel(provisional)
+
+        recommendations: list[str] = []
+        if cpu is None or ram is None:
+            recommendations.append("CPU/RAM no medidos: no se confirma capacidad ML.")
+        if provisional.nivel_recursos == SchedulerLevel.CRITICO:
+            recommendations.append("Presión crítica de recursos; evita iniciar nuevas cargas.")
+        elif provisional.nivel_recursos == SchedulerLevel.ALTO:
+            recommendations.append("Carga elevada; considera reducir el tamaño del trabajo.")
+        if not gpu:
+            recommendations.append("No hay CUDA disponible para entrenamiento DL en GPU.")
+        elif free_vram is None:
+            recommendations.append("VRAM libre desconocida; capacidad DL no confirmada.")
+        elif free_vram < 2.0:
+            recommendations.append("VRAM libre inferior al mínimo orientativo de 2 GB.")
+        provisional.recomendaciones = recommendations
+        return provisional
+
+    def decidir(self) -> ResourceStatus:
+        # Compatibility API: returns an assessment, not an execution command.
+        return self.calculo()
