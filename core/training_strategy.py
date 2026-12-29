@@ -39,6 +39,12 @@ class TrainingStrategyPlanner:
             if tipo_entrenamiento == "hibrido":
                 raise NotImplementedError("El entrenamiento híbrido permanece deshabilitado.")
             raise ValueError("tipo_entrenamiento debe ser 'ml' o 'dl'.")
+        expected_framework = {"ml": "scikit-learn", "dl": "pytorch"}[tipo_entrenamiento]
+        if framework.strip().lower() != expected_framework:
+            raise ValueError(
+                f"{tipo_entrenamiento.upper()} requiere framework "
+                f"{expected_framework!r}; se recibió {framework!r}."
+            )
         if dispositivo not in {"cpu", "cuda"}:
             raise ValueError("dispositivo debe ser 'cpu' o 'cuda'.")
         for value, name in ((gpu_vram, "gpu_vram"), (ram_disponible, "ram_disponible")):
