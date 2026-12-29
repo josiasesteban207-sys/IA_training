@@ -76,9 +76,15 @@ class TrainingDecisionEngine:
         )
 
         level = self._resource_level(self.resources)
-        if level in {"critico", "critical", "desconocido", "unknown"}:
+        accepted_levels = {
+            "disponible", "available",
+            "moderado", "moderate",
+            "alto", "high",
+        }
+        if level not in accepted_levels:
             raise RuntimeError(
-                f"Planificación bloqueada: el nivel de recursos es {level!r}."
+                f"Planificación bloqueada: el nivel de recursos es "
+                f"desconocido o no reconocido ({level!r})."
             )
 
         can_ml = getattr(self.resources, "puede_ml", False) is True
