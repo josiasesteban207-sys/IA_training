@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from io import BytesIO
 from urllib.parse import quote
 
 import pytest
@@ -140,7 +139,19 @@ def test_source_validator_honors_allowlist_and_required_metadata():
     assert "fecha requerida" in " ".join(missing_metadata.razones)
 
 
-def test_source_validator_does_not_confuse_suffix_lookalikes():
+def test_source_validator_rejects_lookalike_trusted_domains():
+    policy = TrainingPolicy(tema="research", exigir_autor=False)
+    validator = SourceValidator(policy)
+
+    result = validator.validar(
+        Source("Spoof", "https://notwho.int/paper", "Author", "2026", True)
+    )
+
+    assert result.puntuacion == 60
+    assert not result.aprobada
+
+
+def test_source_validator_does_not_confuse_allowlist_suffix_lookalikes():
     policy = TrainingPolicy(
         tema="research",
         fuentes_permitidas=["example.edu"],
