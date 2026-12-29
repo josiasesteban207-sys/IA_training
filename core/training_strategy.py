@@ -44,7 +44,11 @@ class TrainingStrategyPlanner:
         for value, name in ((gpu_vram, "gpu_vram"), (ram_disponible, "ram_disponible")):
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"{name} debe ser numérico.")
-            if not math.isfinite(float(value)) or value < 0:
+            try:
+                finite_value = float(value)
+            except OverflowError as error:
+                raise ValueError(f"{name} debe ser finito y no negativo.") from error
+            if not math.isfinite(finite_value) or value < 0:
                 raise ValueError(f"{name} debe ser finito y no negativo.")
         if isinstance(nucleos_cpu, bool) or not isinstance(nucleos_cpu, int) or nucleos_cpu < 1:
             raise ValueError("nucleos_cpu debe ser un entero positivo.")
@@ -52,7 +56,11 @@ class TrainingStrategyPlanner:
             raise ValueError("tamano_dataset debe ser un entero no negativo.")
         if isinstance(precision_objetivo, bool) or not isinstance(precision_objetivo, (int, float)):
             raise ValueError("precision_objetivo debe ser numérica.")
-        if not math.isfinite(float(precision_objetivo)) or not 0 <= precision_objetivo <= 1:
+        try:
+            finite_precision = float(precision_objetivo)
+        except OverflowError as error:
+            raise ValueError("precision_objetivo debe ser finita y estar entre 0 y 1.") from error
+        if not math.isfinite(finite_precision) or not 0 <= precision_objetivo <= 1:
             raise ValueError("precision_objetivo debe ser finita y estar entre 0 y 1.")
         if dispositivo == "cuda" and (tipo_entrenamiento != "dl" or gpu_vram <= 0):
             raise ValueError("CUDA requiere DL y VRAM disponible confirmada mayor que cero.")
