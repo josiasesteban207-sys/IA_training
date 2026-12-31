@@ -7,9 +7,12 @@ from PySide6.QtWidgets import (
 
 from desktop.ui.pages.dashboard import DashboardPage
 from desktop.ui.pages.datasets import DatasetsPage
+from desktop.ui.pages.evaluation import EvaluationPage
+from desktop.ui.pages.experiments import ExperimentsPage
 from desktop.ui.pages.model_studio import ModelStudioPage
 from desktop.ui.pages.neural_visualizer import NeuralVisualizerPage
-from desktop.ui.pages.placeholder_page import PlaceholderPage
+from desktop.ui.pages.settings import SettingsPage
+from desktop.ui.pages.training_center import TrainingCenterPage
 from desktop.ui.theme import STYLESHEET
 
 
@@ -48,20 +51,12 @@ class MainWindow(QMainWindow):
         pages = [
             ("Overview", DashboardPage()),
             ("Model Studio", ModelStudioPage()),
-            ("Training Center", PlaceholderPage(
-                "Training Center",
-                "El motor ML/DL existente se conserva. La integración de trabajos con cancelación, progreso y selección de datos se habilitará en la siguiente fase.",
-            )),
+            ("Training Center", TrainingCenterPage()),
             ("Datasets", DatasetsPage()),
-            ("Evaluation", PlaceholderPage(
-                "Evaluation",
-                "El motor de evaluación existente está disponible en el Core. La interfaz de evaluación comparativa requiere seleccionar un modelo y un conjunto de prueba compatible.",
-            )),
+            ("Evaluation", EvaluationPage()),
             ("Neural Visualizer", NeuralVisualizerPage()),
-            ("Settings", PlaceholderPage(
-                "Settings",
-                "Preferencias del workspace y configuración local. No se modifican secretos ni variables del sistema desde esta pantalla.",
-            )),
+            ("Experiment Manager", ExperimentsPage()),
+            ("Settings & Hardware", SettingsPage()),
         ]
         for index, (name, page) in enumerate(pages):
             self.stack.addWidget(page)
@@ -76,7 +71,7 @@ class MainWindow(QMainWindow):
             side.addWidget(button)
 
         side.addStretch(1)
-        footer = QLabel("LOCAL WORKSPACE\nAI_TRAINER · 0.1.0")
+        footer = QLabel("LOCAL WORKSPACE\nAI_TRAINER · 0.2.0")
         footer.setObjectName("Muted")
         side.addWidget(footer)
         row.addWidget(sidebar)
@@ -85,7 +80,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(shell)
 
         status = QStatusBar()
-        status.showMessage("Desktop inicializado · Core existente conectado por servicios")
+        status.showMessage("Desktop inicializado · ML, evaluación, datasets y telemetría local")
         self.setStatusBar(status)
         self.navigate(0)
 
