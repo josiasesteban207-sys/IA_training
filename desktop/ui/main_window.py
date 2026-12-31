@@ -11,6 +11,7 @@ from desktop.ui.pages.evaluation import EvaluationPage
 from desktop.ui.pages.experiments import ExperimentsPage
 from desktop.ui.pages.model_studio import ModelStudioPage
 from desktop.ui.pages.neural_visualizer import NeuralVisualizerPage
+from desktop.ui.pages.research_lab import ResearchLabPage
 from desktop.ui.pages.settings import SettingsPage
 from desktop.ui.pages.training_center import TrainingCenterPage
 from desktop.ui.theme import STYLESHEET
@@ -56,6 +57,7 @@ class MainWindow(QMainWindow):
             ("Evaluation", EvaluationPage()),
             ("Neural Visualizer", NeuralVisualizerPage()),
             ("Experiment Manager", ExperimentsPage()),
+            ("Research Lab", ResearchLabPage()),
             ("Settings & Hardware", SettingsPage()),
         ]
         for index, (name, page) in enumerate(pages):
@@ -71,7 +73,7 @@ class MainWindow(QMainWindow):
             side.addWidget(button)
 
         side.addStretch(1)
-        footer = QLabel("LOCAL WORKSPACE\nAI_TRAINER · 0.2.0")
+        footer = QLabel("LOCAL WORKSPACE\nAI_TRAINER · 0.3.0")
         footer.setObjectName("Muted")
         side.addWidget(footer)
         row.addWidget(sidebar)
@@ -80,7 +82,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(shell)
 
         status = QStatusBar()
-        status.showMessage("Desktop inicializado · ML, evaluación, datasets y telemetría local")
+        status.showMessage("Desktop inicializado · Core local y Research Lab web")
         self.setStatusBar(status)
         self.navigate(0)
 
