@@ -207,6 +207,15 @@ class PyTorchDLEngine:
             raise ValueError("Esta versión DL admite image_classification.")
         dataset_dir = config.get("dataset_dir")
         artifact_dir = config.get("artifact_dir")
+        neural_field_enabled = config.get("neural_field_enabled", False)
+        capture_activations = config.get("neural_field_capture_activations", False)
+        if not isinstance(neural_field_enabled, bool) or not isinstance(capture_activations, bool):
+            raise TypeError("neural_field_enabled y neural_field_capture_activations deben ser booleanos.")
+        if capture_activations and not neural_field_enabled:
+            raise ValueError("neural_field_capture_activations requiere neural_field_enabled=true.")
+        capture_interval = config.get("neural_field_capture_interval", 1)
+        if isinstance(capture_interval, bool) or not isinstance(capture_interval, int) or capture_interval < 1:
+            raise ValueError("neural_field_capture_interval debe ser un entero positivo.")
         if not isinstance(dataset_dir, (str, Path)) or not str(dataset_dir).strip():
             raise ValueError("Debes indicar dataset_dir explícitamente.")
         if not isinstance(artifact_dir, (str, Path)) or not str(artifact_dir).strip():
@@ -348,6 +357,21 @@ class PyTorchDLEngine:
         )
         criterion = nn.CrossEntropyLoss()
         scaler = create_grad_scaler(runtime)
+        neural_field_timeline = None
+        neural_field_adapter = None
+        neural_field_path = None
+        neural_field_warnings = []
+        if bool(config.get("neural_field_enabled", False)):
+            from core.visualization.neural_field import SnapshotTimeline, TorchModelAdapter
+
+            neural_field_path = Path(str(config.get(
+                "neural_field_path", artifact_dir / "telemetry" / "neural_field.jsonl"
+            ))).expanduser()
+            neural_field_timeline = SnapshotTimeline(neural_field_path)
+            neural_field_adapter = TorchModelAdapter(
+                max_nodes_per_layer=int(config.get("neural_field_max_nodes", 64)),
+                max_edges=int(config.get("neural_field_max_edges", 5000)),
+            )
         epochs = int(config.get("epochs", 5))
         best_loss = float("inf")
         best_epoch = 0
@@ -377,10 +401,13 @@ class PyTorchDLEngine:
 
                 model.eval()
                 losses, actual, predicted = [], [], []
+                visualization_sample = None
                 with torch.no_grad():
                     for images, labels in validation_loader:
                         images = images.to(device, non_blocking=device.type == "cuda")
                         labels = labels.to(device, non_blocking=device.type == "cuda")
+                        if bool(config.get("neural_field_capture_activations", False)) and visualization_sample is None:
+                            visualization_sample = images[:1].detach()
                         with autocast_context(runtime):
                             logits = model(images)
                             loss = criterion(logits, labels)
@@ -389,6 +416,17 @@ class PyTorchDLEngine:
                         actual.extend(labels.cpu().tolist())
 
                 validation_loss = sum(losses) / max(1, len(losses))
+                if neural_field_timeline is not None and epoch % int(config.get("neural_field_capture_interval", 1)) == 0:
+                    try:
+                        snapshot = neural_field_adapter.capture(
+                            model,
+                            sample_input=visualization_sample,
+                            training_step=epoch,
+                            metrics={"val_loss": validation_loss},
+                        )
+                        neural_field_timeline.append(snapshot)
+                    except (OSError, TypeError, ValueError, RuntimeError) as error:
+                        neural_field_warnings.append(f"Neural-field snapshot at epoch {epoch} failed: {error}")
                 if validation_loss < best_loss:
                     best_loss = validation_loss
                     best_epoch = epoch
@@ -507,5 +545,8 @@ class PyTorchDLEngine:
                 "resource_telemetry": resource_summary,
                 "resource_analysis": telemetry_analysis,
                 "resource_telemetry_history_path": str(resource_history_path),
+                "neural_field_enabled": neural_field_timeline is not None,
+                "neural_field_timeline_path": str(neural_field_path) if neural_field_path else None,
+                "neural_field_warning": "; ".join(neural_field_warnings) or None,
             },
         )
