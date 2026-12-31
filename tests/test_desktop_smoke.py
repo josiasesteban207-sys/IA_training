@@ -36,15 +36,15 @@ def test_main_window_builds_all_navigation_pages(qt_app):
     window = MainWindow()
     try:
         assert window.windowTitle() == "AI_TRAINER Desktop"
-        assert window.stack.count() == 8
-        assert len(window.nav_buttons) == 8
+        assert window.stack.count() == 9
+        assert len(window.nav_buttons) == 9
         assert window.stack.currentIndex() == 0
         assert window.nav_buttons[0].isChecked()
         footer_labels = [
             label.text() for label in window.findChildren(QLabel)
             if label.text().startswith("LOCAL WORKSPACE")
         ]
-        assert footer_labels == ["LOCAL WORKSPACE\nAI_TRAINER · 0.2.0"]
+        assert footer_labels == ["LOCAL WORKSPACE\nAI_TRAINER · 0.3.0"]
     finally:
         window.close()
         window.deleteLater()
