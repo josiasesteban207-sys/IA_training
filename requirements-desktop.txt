@@ -1,0 +1,2 @@
+# Dependencias exclusivas de AI_TRAINER Desktop
+PySide6>=6.7,<7
