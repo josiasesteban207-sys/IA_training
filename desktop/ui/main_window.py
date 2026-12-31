@@ -58,7 +58,7 @@ class MainWindow(QMainWindow):
             side.addWidget(button)
 
         side.addStretch(1)
-        footer = QLabel("LOCAL WORKSPACE\\nAI_TRAINER · 0.1.0")
+        footer = QLabel("LOCAL WORKSPACE\nAI_TRAINER · 0.1.0")
         footer.setObjectName("Muted")
         side.addWidget(footer)
         row.addWidget(sidebar)
