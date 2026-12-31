@@ -1,4 +1,4 @@
-"""Smoke tests for the integrated Desktop pages."""
+"""Smoke tests for all integrated Desktop sections and core adapters."""
 from pathlib import Path
 
 import pytest
@@ -6,8 +6,12 @@ from PySide6.QtWidgets import QApplication
 
 from desktop.ui.main_window import MainWindow
 from desktop.ui.pages.datasets import DatasetsPage
+from desktop.ui.pages.evaluation import EvaluationPage
+from desktop.ui.pages.experiments import ExperimentsPage
 from desktop.ui.pages.model_studio import ModelStudioPage
 from desktop.ui.pages.neural_visualizer import NeuralVisualizerPage
+from desktop.ui.pages.settings import SettingsPage
+from desktop.ui.pages.training_center import TrainingCenterPage
 
 
 @pytest.fixture
@@ -17,18 +21,46 @@ def qt_app():
     app.processEvents()
 
 
-def test_desktop_connects_core_backed_pages(qt_app):
+def test_desktop_connects_all_eight_sections(qt_app):
     window = MainWindow()
     try:
-        assert window.stack.count() == 7
+        assert window.stack.count() == 8
         assert isinstance(window.stack.widget(1), ModelStudioPage)
+        assert isinstance(window.stack.widget(2), TrainingCenterPage)
         assert isinstance(window.stack.widget(3), DatasetsPage)
+        assert isinstance(window.stack.widget(4), EvaluationPage)
         assert isinstance(window.stack.widget(5), NeuralVisualizerPage)
-        window.navigate(1)
-        assert window.stack.currentIndex() == 1
+        assert isinstance(window.stack.widget(6), ExperimentsPage)
+        assert isinstance(window.stack.widget(7), SettingsPage)
+        for index in range(8):
+            window.navigate(index)
+            assert window.stack.currentIndex() == index
     finally:
         window.close()
         window.deleteLater()
+        qt_app.processEvents()
+
+
+def test_training_page_requires_explicit_approval_and_does_not_autostart(qt_app):
+    page = TrainingCenterPage()
+    try:
+        assert page.worker is None
+        assert not page.approval.isChecked()
+        assert page.run_button.isEnabled() is False
+    finally:
+        page.close()
+        page.deleteLater()
+        qt_app.processEvents()
+
+
+def test_evaluation_page_does_not_run_without_selected_data(qt_app):
+    page = EvaluationPage()
+    try:
+        assert page.csv_path is None
+        assert page.evaluate_button.isEnabled() is False
+    finally:
+        page.close()
+        page.deleteLater()
         qt_app.processEvents()
 
 
@@ -49,10 +81,5 @@ def test_dataset_page_profiles_without_modifying_files(qt_app, tmp_path):
 
 
 def test_neural_visualizer_resolves_existing_viewer():
-    page = NeuralVisualizerPage()
-    try:
-        viewer = Path(__file__).resolve().parents[1] / "core" / "visualization" / "neural_field" / "viewer.html"
-        assert viewer.is_file()
-    finally:
-        page.close()
-        page.deleteLater()
+    viewer = Path(__file__).resolve().parents[1] / "core" / "visualization" / "neural_field" / "viewer.html"
+    assert viewer.is_file()
