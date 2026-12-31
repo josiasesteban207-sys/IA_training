@@ -10,6 +10,7 @@ from desktop.ui.pages.evaluation import EvaluationPage
 from desktop.ui.pages.experiments import ExperimentsPage
 from desktop.ui.pages.model_studio import ModelStudioPage
 from desktop.ui.pages.neural_visualizer import NeuralVisualizerPage
+from desktop.ui.pages.research_lab import ResearchLabPage
 from desktop.ui.pages.settings import SettingsPage
 from desktop.ui.pages.training_center import TrainingCenterPage
 
@@ -21,18 +22,19 @@ def qt_app():
     app.processEvents()
 
 
-def test_desktop_connects_all_eight_sections(qt_app):
+def test_desktop_connects_all_nine_sections(qt_app):
     window = MainWindow()
     try:
-        assert window.stack.count() == 8
+        assert window.stack.count() == 9
         assert isinstance(window.stack.widget(1), ModelStudioPage)
         assert isinstance(window.stack.widget(2), TrainingCenterPage)
         assert isinstance(window.stack.widget(3), DatasetsPage)
         assert isinstance(window.stack.widget(4), EvaluationPage)
         assert isinstance(window.stack.widget(5), NeuralVisualizerPage)
         assert isinstance(window.stack.widget(6), ExperimentsPage)
-        assert isinstance(window.stack.widget(7), SettingsPage)
-        for index in range(8):
+        assert isinstance(window.stack.widget(7), ResearchLabPage)
+        assert isinstance(window.stack.widget(8), SettingsPage)
+        for index in range(9):
             window.navigate(index)
             assert window.stack.currentIndex() == index
     finally:
@@ -58,6 +60,18 @@ def test_evaluation_page_does_not_run_without_selected_data(qt_app):
     try:
         assert page.csv_path is None
         assert page.evaluate_button.isEnabled() is False
+    finally:
+        page.close()
+        page.deleteLater()
+        qt_app.processEvents()
+
+
+def test_research_lab_does_not_search_on_open(qt_app):
+    page = ResearchLabPage()
+    try:
+        assert page.worker is None
+        assert page.results.toPlainText() == ""
+        assert page.search_button.isEnabled()
     finally:
         page.close()
         page.deleteLater()
