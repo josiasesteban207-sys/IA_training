@@ -7,11 +7,7 @@ from desktop.core import hardware_service
 
 
 def test_read_hardware_snapshot_reports_host_metrics(monkeypatch):
-    memory = SimpleNamespace(
-        percent=42.5,
-        used=4 * 1024**3,
-        total=16 * 1024**3,
-    )
+    memory = SimpleNamespace(percent=42.5, used=4 * 1024**3, total=16 * 1024**3)
     monkeypatch.setattr(hardware_service.psutil, "virtual_memory", lambda: memory)
     monkeypatch.setattr(hardware_service.psutil, "cpu_percent", lambda interval=None: 17.0)
     monkeypatch.setattr(
@@ -19,9 +15,7 @@ def test_read_hardware_snapshot_reports_host_metrics(monkeypatch):
         "find_spec",
         lambda name: object() if name == "torch" else None,
     )
-
     snapshot = hardware_service.read_hardware_snapshot()
-
     assert snapshot.cpu_percent == 17.0
     assert snapshot.memory_percent == 42.5
     assert snapshot.memory_used_gb == 4.0
@@ -32,7 +26,6 @@ def test_read_hardware_snapshot_reports_host_metrics(monkeypatch):
 @pytest.fixture
 def qt_app():
     from PySide6.QtWidgets import QApplication
-
     app = QApplication.instance() or QApplication([])
     yield app
 
@@ -40,21 +33,18 @@ def qt_app():
 def test_main_window_builds_all_navigation_pages(qt_app):
     from PySide6.QtWidgets import QLabel
     from desktop.ui.main_window import MainWindow
-
     window = MainWindow()
     try:
         assert window.windowTitle() == "AI_TRAINER Desktop"
-        assert window.stack.count() == 7
-        assert len(window.nav_buttons) == 7
+        assert window.stack.count() == 9
+        assert len(window.nav_buttons) == 9
         assert window.stack.currentIndex() == 0
         assert window.nav_buttons[0].isChecked()
-
         footer_labels = [
-            label.text()
-            for label in window.findChildren(QLabel)
+            label.text() for label in window.findChildren(QLabel)
             if label.text().startswith("LOCAL WORKSPACE")
         ]
-        assert footer_labels == ["LOCAL WORKSPACE\nAI_TRAINER · 0.1.0"]
+        assert footer_labels == ["LOCAL WORKSPACE\nAI_TRAINER · 0.3.0"]
     finally:
         window.close()
         window.deleteLater()
@@ -63,7 +53,6 @@ def test_main_window_builds_all_navigation_pages(qt_app):
 
 def test_navigation_changes_page_and_checked_button(qt_app):
     from desktop.ui.main_window import MainWindow
-
     window = MainWindow()
     try:
         window.nav_buttons[2].click()
