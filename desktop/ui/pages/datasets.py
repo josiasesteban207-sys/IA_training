@@ -1,17 +1,26 @@
-"""Read-only dataset profiling UI backed by the existing core profiler."""
-from PySide6.QtWidgets import QFileDialog, QFrame, QLabel, QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget
+"""Read-only dataset profiling and safe single-file intake UI."""
+from PySide6.QtWidgets import (
+    QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+    QTextEdit, QVBoxLayout, QWidget,
+)
+
 from core.dataset_profiler import DatasetProfiler
+from core.datasets.intake import DataIntakeService
 
 
 class DatasetsPage(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.dataset_path = None
+        self.intake_path = None
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 26, 28, 28)
         title = QLabel("Dataset Manager")
         title.setObjectName("PageTitle")
-        subtitle = QLabel("Perfilado local, validación de archivos y detección de duplicados. No modifica el dataset.")
+        subtitle = QLabel(
+            "Perfilado local y preflight de compatibilidad. Los archivos originales "
+            "se mantienen intactos; no se ejecutan, extraen ni suben automáticamente."
+        )
         subtitle.setObjectName("Muted")
         subtitle.setWordWrap(True)
         root.addWidget(title)
@@ -19,22 +28,33 @@ class DatasetsPage(QWidget):
         panel = QFrame()
         panel.setObjectName("Panel")
         layout = QVBoxLayout(panel)
+        actions = QHBoxLayout()
         self.choose_button = QPushButton("Seleccionar carpeta de dataset")
-        self.profile_button = QPushButton("Analizar dataset")
+        self.profile_button = QPushButton("Analizar carpeta")
         self.profile_button.setEnabled(False)
+        self.intake_button = QPushButton("Inspeccionar archivo local")
+        actions.addWidget(self.choose_button)
+        actions.addWidget(self.profile_button)
+        actions.addWidget(self.intake_button)
+        layout.addLayout(actions)
         self.path_label = QLabel("Ningún dataset seleccionado")
         self.path_label.setObjectName("Muted")
         self.path_label.setWordWrap(True)
+        self.intake_label = QLabel("Sin archivo individual seleccionado")
+        self.intake_label.setObjectName("Muted")
+        self.intake_label.setWordWrap(True)
         self.output = QTextEdit()
         self.output.setReadOnly(True)
-        self.output.setPlaceholderText("El resumen del dataset aparecerá aquí.")
-        layout.addWidget(self.choose_button)
+        self.output.setPlaceholderText(
+            "El perfilado de carpetas o el preflight de archivos aparecerá aquí."
+        )
         layout.addWidget(self.path_label)
-        layout.addWidget(self.profile_button)
+        layout.addWidget(self.intake_label)
         layout.addWidget(self.output, 1)
         root.addWidget(panel, 1)
         self.choose_button.clicked.connect(self.choose_dataset)
         self.profile_button.clicked.connect(self.profile_dataset)
+        self.intake_button.clicked.connect(self.choose_intake_file)
 
     def choose_dataset(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "Seleccionar dataset")
@@ -59,3 +79,53 @@ class DatasetsPage(QWidget):
             f"Extensiones: {profile.extensiones}\nClases: {profile.clases}\n\n"
             "El análisis es de solo lectura. No elimina duplicados ni archivos corruptos."
         )
+
+    def choose_intake_file(self) -> None:
+        filename, _ = QFileDialog.getOpenFileName(
+            self,
+            "Inspeccionar archivo local",
+            "",
+            "Datos compatibles (*.csv *.json *.jsonl *.txt *.md *.jpg *.jpeg *.png *.bmp *.webp *.onnx);;Todos los archivos (*)",
+        )
+        if not filename:
+            return
+        self.inspect_file(filename)
+
+    def inspect_file(self, filename: str | None = None) -> None:
+        selected = filename or self.intake_path
+        if not selected:
+            return
+        self.intake_path = selected
+        self.intake_label.setText(selected)
+        try:
+            report = DataIntakeService().inspect(selected)
+        except Exception as error:
+            QMessageBox.critical(self, "No se pudo inspeccionar", str(error))
+            return
+
+        families = ", ".join(report.candidate_families) or "Ninguna asignación automática"
+        lines = [
+            f"Formato detectado: {report.detected_format}",
+            f"Familias candidatas: {families}",
+            f"Archivos: {report.total_files}",
+            f"Válidos: {report.valid_files}",
+            f"Rechazados: {report.rejected_files}",
+            f"Tamaño total: {report.total_bytes:,} bytes",
+            f"SHA-256 del conjunto: {report.dataset_sha256}",
+            "",
+            "Archivos:",
+        ]
+        lines.extend(
+            f"• {item.relative_path} · {item.format} · {item.size_bytes:,} bytes · "
+            f"{'válido' if item.valid else 'rechazado'}"
+            + (f" · {item.error}" if item.error else "")
+            for item in report.files
+        )
+        if report.warnings:
+            lines.extend(["", "Advertencias:", *[f"• {warning}" for warning in report.warnings]])
+        lines.extend([
+            "",
+            "Este preflight no inicia entrenamiento. El motor seleccionado debe volver "
+            "a validar el dataset antes de ejecutar."
+        ])
+        self.output.setPlainText("\n".join(lines))
