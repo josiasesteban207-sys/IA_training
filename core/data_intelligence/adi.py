@@ -144,12 +144,71 @@ class AutonomousDataIntelligence:
         *,
         intake: DataIntakeService | None = None,
         audit_path: str | Path = "data/adi/audit.jsonl",
+        state_path: str | Path = "data/adi/state.json",
     ) -> None:
         self.policy = policy or ADIPolicy()
         self.intake = intake or DataIntakeService()
         self.audit = ADIAuditLog(audit_path)
+        self.state_path = Path(state_path)
         self._decisions: dict[str, AdmissionDecision] = {}
+        self._candidates: dict[str, ADICandidate] = {}
         self._lock = threading.RLock()
+        self._load_state()
+
+
+    def _load_state(self) -> None:
+        if not self.state_path.exists():
+            return
+        try:
+            payload = json.loads(self.state_path.read_text(encoding="utf-8"))
+            if payload.get("schema_version") != 1 or set(payload) != {"schema_version", "records"}:
+                raise ValueError("Versión o estructura de estado ADI no compatible.")
+            candidates: dict[str, ADICandidate] = {}
+            decisions: dict[str, AdmissionDecision] = {}
+            for item in payload["records"]:
+                raw_candidate = item["candidate"]
+                raw_decision = item["decision"]
+                candidate = ADICandidate(**raw_candidate)
+                decision = AdmissionDecision(
+                    candidate_id=raw_decision["candidate_id"],
+                    state=CandidateState(raw_decision["state"]),
+                    reasons=tuple(raw_decision["reasons"]),
+                    policy_version=raw_decision["policy_version"],
+                    autonomy_level=AutonomyLevel(raw_decision["autonomy_level"]),
+                    decided_at=raw_decision["decided_at"],
+                    approval_id=raw_decision.get("approval_id"),
+                )
+                if candidate.candidate_id != decision.candidate_id:
+                    raise ValueError("Identificadores de candidato y decisión no coinciden.")
+                candidates[candidate.candidate_id] = candidate
+                decisions[candidate.candidate_id] = decision
+            self._candidates = candidates
+            self._decisions = decisions
+        except (OSError, UnicodeError, TypeError, KeyError, ValueError) as error:
+            raise ValueError(f"No se pudo cargar el estado ADI: {error}") from error
+
+    def _persist_state(self) -> None:
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        records = []
+        for candidate_id in sorted(self._candidates):
+            decision = self._decisions[candidate_id]
+            records.append({
+                "candidate": asdict(self._candidates[candidate_id]),
+                "decision": decision.to_dict(),
+            })
+        payload = {"schema_version": 1, "records": records}
+        encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+        fd, temporary_name = tempfile.mkstemp(prefix=self.state_path.name + ".", suffix=".tmp", dir=self.state_path.parent)
+        temporary = Path(temporary_name)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                stream.write(encoded + "\\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, self.state_path)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
 
     @staticmethod
     def _score(name: str, value: float) -> float:
@@ -231,8 +290,10 @@ class AutonomousDataIntelligence:
             datetime.now(timezone.utc).isoformat(),
         )
         with self._lock:
+            self._candidates[candidate.candidate_id] = candidate
             self._decisions[candidate.candidate_id] = decision
             self.audit.append({"action": "evaluate", "candidate": asdict(candidate), "decision": decision.to_dict()})
+            self._persist_state()
         return decision
 
     def approve(self, candidate_id: str, *, reviewer: str, expected_dataset_sha256: str) -> AdmissionDecision:
@@ -244,6 +305,9 @@ class AutonomousDataIntelligence:
                 raise KeyError("Candidato no evaluado.")
             if current.state is not CandidateState.ACCEPTED_FOR_REVIEW:
                 raise ValueError("Solo se pueden aprobar candidatos aceptados para revisión en Nivel 2.")
+            candidate = self._candidates[candidate_id]
+            if expected_dataset_sha256 != candidate.dataset_sha256:
+                raise ValueError("El hash del dataset cambió; vuelve a inspeccionar el candidato.")
             event = {
                 "action": "human_approval", "candidate_id": candidate_id,
                 "expected_dataset_sha256": expected_dataset_sha256, "reviewer": reviewer.strip(),
@@ -257,6 +321,28 @@ class AutonomousDataIntelligence:
             )
             self._decisions[candidate_id] = decision
             self.audit.append({"action": "admitted", "decision": decision.to_dict()})
+            self._persist_state()
+            return decision
+
+    def quarantine(self, candidate_id: str, *, reviewer: str, reason: str) -> AdmissionDecision:
+        if not reviewer.strip() or not reason.strip():
+            raise ValueError("Se requieren revisor y motivo de cuarentena.")
+        with self._lock:
+            current = self._decisions.get(candidate_id)
+            if current is None:
+                raise KeyError("Candidato no evaluado.")
+            event_hash = self.audit.append({
+                "action": "quarantine", "candidate_id": candidate_id,
+                "reviewer": reviewer.strip(), "reason": reason.strip(),
+                "dataset_sha256": self._candidates[candidate_id].dataset_sha256,
+            })
+            decision = replace(
+                current, state=CandidateState.REJECTED,
+                reasons=("quarantined", reason.strip()), approval_id=event_hash,
+                decided_at=datetime.now(timezone.utc).isoformat(),
+            )
+            self._decisions[candidate_id] = decision
+            self._persist_state()
             return decision
 
     def get_decision(self, candidate_id: str) -> AdmissionDecision | None:
