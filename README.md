@@ -171,7 +171,7 @@ Consulta [docs/LLM_EVALUATION_DRIFT.md](docs/LLM_EVALUATION_DRIFT.md) para perfi
 
 ## Autonomous Data Intelligence (ADI)
 
-Consulta [docs/ADI_AUTONOMOUS_DATA_INTELLIGENCE.md](docs/ADI_AUTONOMOUS_DATA_INTELLIGENCE.md) para el diseño de adquisición y preparación de datos con autonomía supervisada de Nivel 2, salvaguardas, separación del Training Manager y transición limpia basada en evidencia hacia Nivel 3.
+Consulta [docs/ADI_AUTONOMOUS_DATA_INTELLIGENCE.md](docs/ADI_AUTONOMOUS_DATA_INTELLIGENCE.md) para el diseño de adquisición y preparación de datos con autonomía supervisada de Nivel 2, salvaguardas, separación del Training Manager y transición limpia basada en evidencia hacia Nivel 3. El núcleo inicial de gobernanza está implementado en `core/data_intelligence/adi.py`: preflight local, evaluación de políticas, aprobación ligada al hash, persistencia de decisiones y auditoría encadenada. La integración con adquisición web y los validadores semánticos por motor siguen pendientes.
 
 ## Automatización supervisada
 
