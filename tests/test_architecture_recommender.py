@@ -68,3 +68,37 @@ def test_budget_below_linear_output_is_rejected():
 def test_invalid_recommendation_inputs_are_rejected(kwargs):
     with pytest.raises(ValueError):
         recommend_tabular_mlp(**kwargs)
+
+
+def test_architecture_proposal_snapshot_contains_topology_but_no_fabricated_weights():
+    from core.visualization.neural_field import build_mlp_proposal_snapshot
+
+    recommendation = recommend_tabular_mlp(
+        samples=2_000, features=8, outputs=3, task="classification"
+    )
+    snapshot = build_mlp_proposal_snapshot(8, recommendation)
+
+    assert snapshot.model_type == "architecture_proposal"
+    assert snapshot.provenance["weights"] == "not_trained"
+    assert snapshot.provenance["activations"] == "not_captured"
+    assert snapshot.nodes
+    assert snapshot.edges
+    assert all(node["activation"] is None for node in snapshot.nodes)
+    assert all(edge["weight"] is None for edge in snapshot.edges)
+    assert snapshot.to_json()
+
+
+def test_architecture_proposal_snapshot_reports_visualization_truncation():
+    from core.visualization.neural_field import build_mlp_proposal_snapshot
+
+    recommendation = recommend_tabular_mlp(
+        samples=50_000, features=64, outputs=4, task="classification"
+    )
+    snapshot = build_mlp_proposal_snapshot(
+        64, recommendation, max_nodes_per_layer=4, max_edges=3
+    )
+
+    assert snapshot.provenance["nodes_truncated"] is True
+    assert snapshot.provenance["edges_truncated"] is True
+    assert len(snapshot.nodes) <= 4 * len(snapshot.layers)
+    assert len(snapshot.edges) <= 3
