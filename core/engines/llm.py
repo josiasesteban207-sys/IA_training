@@ -1,6 +1,7 @@
 """Supervised local LoRA fine-tuning engine for causal language models."""
 from __future__ import annotations
 
+import json
 import math
 import os
 import shutil
@@ -9,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from core.engines.contracts import TrainingRequest, TrainingResult
+from core.llm.architecture import describe_transformer_architecture
 from core.llm.adapters import attach_lora_adapter
 from core.llm.compatibility import save_model_fingerprint, validate_model_tokenizer_compatibility
 from core.llm.budget import enforce_llm_resource_limits
@@ -137,6 +139,15 @@ class LocalLLMSFTEngine:
             alpha=int(config.get("lora_alpha", 16)),
             dropout=float(config.get("lora_dropout", 0.05)),
         )
+        architecture_report = describe_transformer_architecture(model)
+        architecture_report["fine_tuning"] = {
+            "method": "LoRA",
+            "target_modules": list(config["target_modules"]),
+            "rank": int(config.get("lora_rank", 8)),
+            "alpha": int(config.get("lora_alpha", 16)),
+            "dropout": float(config.get("lora_dropout", 0.05)),
+            "gradient_checkpointing": bool(config.get("gradient_checkpointing", False)),
+        }
         staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}.staging-", dir=destination.parent))
         observed: dict[str, Any] = {}
         telemetry_warning = None
@@ -177,6 +188,10 @@ class LocalLLMSFTEngine:
             final_dir = staging / "adapter"
             trainer.model.save_pretrained(str(final_dir))
             tokenizer.save_pretrained(str(final_dir))
+            (final_dir / "architecture.json").write_text(
+                json.dumps(architecture_report, ensure_ascii=False, indent=2) + "\\n",
+                encoding="utf-8",
+            )
             base_fingerprint = save_model_fingerprint(
                 model_dir, final_dir / "base_model_fingerprint.json"
             )
@@ -211,6 +226,7 @@ class LocalLLMSFTEngine:
             }
             metadata = {
                 "method": "lora_sft", "base_model_dir_name": model_dir.name,
+                "architecture": architecture_report,
                 "dataset_file_name": dataset_path.name, "training_examples": len(examples),
                 "dataset_summary": dataset_summary,
                 "device": device, "remote_code_execution": False,
