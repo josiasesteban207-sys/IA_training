@@ -304,10 +304,14 @@ class TrainingCenterPage(QWidget):
             )
         except Exception as error:
             record_error = str(error)
-        self.status.setText(
-            "Entrenamiento completado." if not record_error
-            else f"Entrenamiento completado; fallo al registrar historial: {record_error}"
-        )
+        convergence_warnings = result.metadata.get("convergence_warnings", [])
+        if record_error:
+            status_text = f"Entrenamiento completado; fallo al registrar historial: {record_error}"
+        elif convergence_warnings:
+            status_text = "Entrenamiento completado con advertencias de convergencia. Revisa los metadatos."
+        else:
+            status_text = "Entrenamiento completado."
+        self.status.setText(status_text)
         self.output.setPlainText(
             f"ID: {result.experiment_id}\nEstado: {result.status}\n"
             f"Métricas: {dict(result.metrics)}\nArtefactos: {list(result.artifacts)}\n"
