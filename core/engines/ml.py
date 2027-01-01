@@ -112,6 +112,9 @@ class SklearnMLEngine:
             max_iter = config.get("max_iter", 300)
             if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
                 raise ValueError("max_iter debe ser un entero positivo.")
+            early_stopping = config.get("early_stopping", True)
+            if not isinstance(early_stopping, bool):
+                raise ValueError("early_stopping debe ser booleano.")
 
     @staticmethod
     def _load_csv(path: Path, target_column: str, task: str):
