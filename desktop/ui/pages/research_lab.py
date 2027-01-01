@@ -2,6 +2,7 @@
 from html import escape
 
 from PySide6.QtCore import QThread, Signal
+from desktop.ui.components import create_page_layout
 from PySide6.QtWidgets import (
     QComboBox, QFormLayout, QFrame, QLabel, QLineEdit, QPushButton, QTextBrowser,
     QVBoxLayout, QWidget,
@@ -37,8 +38,7 @@ class ResearchLabPage(QWidget):
     def __init__(self):
         super().__init__()
         self.worker = None
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 26, 28, 28)
+        root = create_page_layout(self)
         title = QLabel("Research Lab")
         title.setObjectName("PageTitle")
         subtitle = QLabel(
