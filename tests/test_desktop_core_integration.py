@@ -127,6 +127,24 @@ def test_dataset_page_profiles_without_modifying_files(qt_app, tmp_path):
         qt_app.processEvents()
 
 
+def test_dataset_page_inspects_a_local_file_without_modifying_it(qt_app, tmp_path):
+    source = tmp_path / "sample.csv"
+    original = "feature,target\n1,0\n2,1\n"
+    source.write_text(original, encoding="utf-8")
+    page = DatasetsPage()
+    try:
+        page.inspect_file(str(source))
+        output = page.output.toPlainText()
+        assert "Formato detectado: tabular_csv" in output
+        assert "Familias candidatas: ml" in output
+        assert "SHA-256 del conjunto:" in output
+        assert source.read_text(encoding="utf-8") == original
+    finally:
+        page.close()
+        page.deleteLater()
+        qt_app.processEvents()
+
+
 def test_neural_visualizer_resolves_existing_viewer():
     viewer = Path(__file__).resolve().parents[1] / "core" / "visualization" / "neural_field" / "viewer.html"
     assert viewer.is_file()
