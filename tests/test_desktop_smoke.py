@@ -1,4 +1,4 @@
-"""Smoke tests for the AI_TRAINER Desktop foundation."""
+"""Smoke tests for the AI_TRAINER Desktop 2.0 preview shell."""
 from types import SimpleNamespace
 
 import pytest
@@ -28,6 +28,7 @@ def qt_app():
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     yield app
+    app.processEvents()
 
 
 def test_main_window_builds_all_navigation_pages(qt_app):
@@ -35,23 +36,24 @@ def test_main_window_builds_all_navigation_pages(qt_app):
     from desktop.ui.main_window import MainWindow
     window = MainWindow()
     try:
-        assert window.windowTitle() == "AI_TRAINER Desktop"
+        assert window.windowTitle() == "AI_TRAINER 2.0"
         assert window.stack.count() == 9
         assert len(window.nav_buttons) == 9
         assert window.stack.currentIndex() == 0
         assert window.nav_buttons[0].isChecked()
+        assert window.section_label.text() == "Overview"
         footer_labels = [
             label.text() for label in window.findChildren(QLabel)
-            if label.text().startswith("LOCAL WORKSPACE")
+            if label.text().startswith("LOCAL-FIRST WORKSPACE")
         ]
-        assert footer_labels == ["LOCAL WORKSPACE\nAI_TRAINER · 0.3.0"]
+        assert footer_labels == ["LOCAL-FIRST WORKSPACE\nAI_TRAINER · 2.0 PREVIEW"]
     finally:
         window.close()
         window.deleteLater()
         qt_app.processEvents()
 
 
-def test_navigation_changes_page_and_checked_button(qt_app):
+def test_navigation_changes_page_and_section_context(qt_app):
     from desktop.ui.main_window import MainWindow
     window = MainWindow()
     try:
@@ -59,6 +61,19 @@ def test_navigation_changes_page_and_checked_button(qt_app):
         assert window.stack.currentIndex() == 2
         assert window.nav_buttons[2].isChecked()
         assert not window.nav_buttons[0].isChecked()
+        assert window.section_label.text() == "Training Center"
+    finally:
+        window.close()
+        window.deleteLater()
+        qt_app.processEvents()
+
+
+def test_navigation_rejects_invalid_page_index(qt_app):
+    from desktop.ui.main_window import MainWindow
+    window = MainWindow()
+    try:
+        with pytest.raises(IndexError):
+            window.navigate(99)
     finally:
         window.close()
         window.deleteLater()
