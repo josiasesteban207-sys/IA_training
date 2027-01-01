@@ -74,3 +74,15 @@ The included Canvas viewer loads exported JSON snapshots, rotates the W coordina
 2. Add dedicated transformer semantics (attention heads, token dimensions and KV-cache metadata).
 3. Add ONNX and remote-runtime adapters with explicit capability/provenance contracts.
 4. Add browser automation and larger-model performance tests.
+
+
+## Planned architecture snapshots
+
+Model Studio can export a topology-only MLP proposal produced by the advisory
+architecture recommender. These snapshots use `model_type=architecture_proposal`
+and provenance fields that explicitly state `weights=not_trained` and
+`activations=not_captured`. Nodes are planned units, not observed trained
+neurons. Large layers and dense edge sets may be truncated to the viewer's
+configured limits; the snapshot records those limits and truncation flags.
+The proposal is a visualization of a recommendation, not a trained model,
+performance result, or guarantee of accuracy.

@@ -2,8 +2,9 @@
 import csv
 from pathlib import Path
 
+from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFormLayout, QFrame, QLabel, QMessageBox,
+    QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QTextEdit, QVBoxLayout, QWidget,
 )
 
@@ -15,19 +16,25 @@ class EvaluationPage(QWidget):
     def __init__(self):
         super().__init__()
         self.csv_path = None
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 26, 28, 28)
+        root = create_page_layout(self)
         title = QLabel("Evaluation")
         title.setObjectName("PageTitle")
         subtitle = QLabel("Evaluación reproducible desde un CSV de etiquetas reales y predicciones. No carga ni ejecuta artefactos de modelos.")
         subtitle.setObjectName("Muted")
         subtitle.setWordWrap(True)
-        root.addWidget(title)
-        root.addWidget(subtitle)
+        add_page_header_widgets(root, "MODEL QUALITY", title, subtitle)
         panel = QFrame()
         panel.setObjectName("Panel")
         layout = QVBoxLayout(panel)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(13)
+        section = QLabel("PARÁMETROS DE EVALUACIÓN")
+        section.setObjectName("SectionEyebrow")
+        layout.addWidget(section)
         form = QFormLayout()
+        form.setHorizontalSpacing(18)
+        form.setVerticalSpacing(11)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.task = QComboBox()
         self.task.addItem("Clasificación", "classification")
         self.task.addItem("Regresión", "regression")
@@ -45,11 +52,21 @@ class EvaluationPage(QWidget):
         self.file_label.setWordWrap(True)
         layout.addWidget(self.file_label)
         self.choose_button = QPushButton("Seleccionar CSV de evaluación")
+        self.choose_button.setObjectName("SecondaryAction")
         self.evaluate_button = QPushButton("Evaluar")
+        self.evaluate_button.setObjectName("PrimaryAction")
         self.evaluate_button.setEnabled(False)
-        layout.addWidget(self.choose_button)
-        layout.addWidget(self.evaluate_button)
+        actions = QHBoxLayout()
+        actions.setSpacing(9)
+        actions.addWidget(self.choose_button)
+        actions.addWidget(self.evaluate_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
+        output_heading = QLabel("RESULTADO Y POLÍTICA")
+        output_heading.setObjectName("SectionEyebrow")
+        layout.addWidget(output_heading)
         self.output = QTextEdit()
+        self.output.setObjectName("TechnicalOutput")
         self.output.setReadOnly(True)
         layout.addWidget(self.output, 1)
         root.addWidget(panel, 1)

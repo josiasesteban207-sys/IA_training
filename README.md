@@ -1,6 +1,11 @@
 # AI_TRAINER
 
-Plataforma multimodelo para preparar datasets, entrenar, evaluar, optimizar, registrar y exportar modelos de Machine Learning, Deep Learning y LLM. GISAM es un caso de uso, no el límite del proyecto. La arquitectura contempla ejecución local y remota supervisada, con selección automática o manual de hardware. Incluye un flujo especializado FER-2013 para GISAM. Consulta `docs/MULTIMODEL_ARCHITECTURE.md` para la arquitectura objetivo, `PROJECT_STATUS.md` para el estado del proyecto y `MODEL_CARD.md` para comparar los modelos y revisar sus limitaciones.
+Plataforma multimodelo para preparar datasets, entrenar, evaluar, optimizar, registrar y exportar modelos de Machine Learning, Deep Learning y LLM. GISAM es un caso de uso, no el límite del proyecto. La rama de trabajo `feature/integracion-general-modulos-entrenamiento` contiene el rediseño de escritorio 2.0 Preview y el trabajo inicial de integración; no representa todavía un release estable. La arquitectura contempla ejecución local y remota supervisada, con selección automática o manual de hardware. Incluye un flujo especializado FER-2013 para GISAM. Consulta `docs/MULTIMODEL_ARCHITECTURE.md` para la arquitectura objetivo, `PROJECT_STATUS.md` para el estado del proyecto y `MODEL_CARD.md` para comparar los modelos y revisar sus limitaciones.
+
+## AI_TRAINER 2.0 Preview
+
+Consulta `docs/AI_TRAINER_2_0_RELEASE_CRITERIA.md` para los límites actuales por familia, la política de ingesta, el modo de investigación offline y los criterios exigidos para declarar una versión estable. Dataset Manager incorpora preflight local de archivos y compatibilidad con familias de motor. Training Center puede entrenar MLP tabular con capas sugeridas automáticamente y presupuesto de parámetros, además de los estimadores clásicos. Model Studio permite exportar la topología propuesta al Neural Visualizer; ese snapshot no contiene pesos ni activaciones entrenadas. El visor ONNX sigue siendo una herramienta de inspección/interoperabilidad, no un motor de entrenamiento.
+
 
 ## Estado y alcance
 
@@ -162,6 +167,11 @@ Consulta [docs/LLM_EVALUATION_CALIBRATION.md](docs/LLM_EVALUATION_CALIBRATION.md
 ## Monitorización de drift en evaluaciones LLM
 
 Consulta [docs/LLM_EVALUATION_DRIFT.md](docs/LLM_EVALUATION_DRIFT.md) para perfiles de distribución de puntuaciones, métricas PSI y Jensen-Shannon, detección temporal de cambios persistentes e informes de revisión humana.
+
+
+## Autonomous Data Intelligence (ADI)
+
+Consulta [docs/ADI_AUTONOMOUS_DATA_INTELLIGENCE.md](docs/ADI_AUTONOMOUS_DATA_INTELLIGENCE.md) para el diseño de adquisición y preparación de datos con autonomía supervisada de Nivel 2, salvaguardas, separación del Training Manager y transición limpia basada en evidencia hacia Nivel 3. El núcleo inicial de gobernanza está implementado en `core/data_intelligence/adi.py`: preflight local, evaluación de políticas, aprobación ligada al hash, persistencia de decisiones y auditoría encadenada. La integración con adquisición web y los validadores semánticos por motor siguen pendientes.
 
 ## Automatización supervisada
 
