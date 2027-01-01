@@ -107,7 +107,7 @@ QPushButton#SecondaryAction {
     border-radius: 8px; padding: 10px 14px; color: #C6D9EC; font-weight: 700;
 }
 QPushButton#SecondaryAction:hover { background: #203B58; color: #FFFFFF; }
-QTextEdit#TechnicalOutput {
+QTextEdit#TechnicalOutput, QTextBrowser#TechnicalOutput {
     background: #0A1422; border: 1px solid #253B55; border-radius: 8px;
     color: #BFD0E4; padding: 10px; font-family: "Cascadia Code", "Consolas", monospace;
     font-size: 9pt;
