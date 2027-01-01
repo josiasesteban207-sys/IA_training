@@ -403,7 +403,8 @@ class AutonomousDataIntelligence:
         return {
             "ready": ready, "reviewed_samples": reviewed_samples,
             "minimum_reviewed_samples": 100, "false_accept_rate": false_accept_rate,
-            "false_reject_rate": false_reject_rate, "maximum_false_accept_rate": maximum_false_accept_rate,\n            "maximum_false_reject_rate": maximum_false_reject_rate, "dry_run_passed": bool(dry_run_passed),
+            "false_reject_rate": false_reject_rate, "maximum_false_accept_rate": maximum_false_accept_rate,
+            "maximum_false_reject_rate": maximum_false_reject_rate, "dry_run_passed": bool(dry_run_passed),
             "rollback_tests_passed": bool(rollback_tests_passed), "audit_verified": audit_ok,
             "policy_version": self.policy.version,
             "note": "Readiness is advisory; Level 3 still requires explicit policy configuration and deployment approval.",
