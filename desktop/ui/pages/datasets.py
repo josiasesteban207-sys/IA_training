@@ -29,9 +29,12 @@ class DatasetsPage(QWidget):
         layout = QVBoxLayout(panel)
         actions = QHBoxLayout()
         self.choose_button = QPushButton("Seleccionar carpeta de dataset")
+        self.choose_button.setObjectName("SecondaryAction")
         self.profile_button = QPushButton("Analizar carpeta")
+        self.profile_button.setObjectName("PrimaryAction")
         self.profile_button.setEnabled(False)
         self.intake_button = QPushButton("Inspeccionar archivo local")
+        self.intake_button.setObjectName("SecondaryAction")
         actions.addWidget(self.choose_button)
         actions.addWidget(self.profile_button)
         actions.addWidget(self.intake_button)
@@ -43,6 +46,7 @@ class DatasetsPage(QWidget):
         self.intake_label.setObjectName("Muted")
         self.intake_label.setWordWrap(True)
         self.output = QTextEdit()
+        self.output.setObjectName("TechnicalOutput")
         self.output.setReadOnly(True)
         self.output.setPlaceholderText(
             "El perfilado de carpetas o el preflight de archivos aparecerá aquí."
