@@ -189,7 +189,7 @@ class LocalLLMSFTEngine:
             trainer.model.save_pretrained(str(final_dir))
             tokenizer.save_pretrained(str(final_dir))
             (final_dir / "architecture.json").write_text(
-                json.dumps(architecture_report, ensure_ascii=False, indent=2) + "\\n",
+                json.dumps(architecture_report, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
             base_fingerprint = save_model_fingerprint(
