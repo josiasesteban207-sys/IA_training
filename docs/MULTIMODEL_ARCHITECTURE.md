@@ -81,19 +81,19 @@ El paquete `core/engines` define una interfaz independiente del framework:
 
 El registro exige aprobación explícita antes de invocar un motor. Si el destino es remoto, también exige autorización explícita de transferencia de datos. La validación de configuración ocurre antes del entrenamiento.
 
-## Motor ML clásico: primera implementación
+## Motor ML clásico: integración actual
 
 `SklearnMLEngine` implementa la familia `ml` para datasets CSV con características numéricas:
 
-- Clasificación: regresión logística y Random Forest.
-- Regresión: Ridge y Random Forest.
-- Imputación de valores faltantes en características; escalado en modelos lineales.
+- Clasificación: regresión logística, Random Forest y MLPClassifier.
+- Regresión: Ridge, Random Forest y MLPRegressor.
+- MLP: capas ocultas configurables, recomendación automática heurística y límite explícito de parámetros.
+- Imputación de valores faltantes en características; escalado en modelos lineales y MLP.
 - Métricas de clasificación: accuracy, F1 macro y F1 ponderado.
 - Métricas de regresión: MAE, RMSE y R².
-- Artefactos serializados con joblib, incluyendo pipeline, columnas y metadatos.
+- Artefactos serializados con joblib, incluyendo pipeline, columnas y metadatos de arquitectura.
 
-La primera versión requiere que el usuario proporcione dataset, columna objetivo y carpeta de artefactos. No descarga datos, no explora carpetas automáticamente y no sobrescribe un artefacto existente salvo autorización explícita. Las características categóricas y el preprocesamiento avanzado quedan para una siguiente iteración. El motor ML no utiliza CUDA porque estos estimadores de scikit-learn se ejecutan en CPU; CUDA se aprovechará en los adaptadores PyTorch/Deep Learning y LLM.
-
+Training Center solicita dataset, columna objetivo y carpeta de artefactos. Para MLP puede sugerir anchura/profundidad desde el número de muestras, características y clases; el usuario puede desactivar la sugerencia y configurar capas manualmente. El motor vuelve a calcular los parámetros y rechaza arquitecturas por encima del presupuesto configurado. La sugerencia no es una garantía de precisión. No descarga datos, no explora carpetas automáticamente y no sobrescribe un artefacto existente salvo autorización explícita. Las características categóricas y el preprocesamiento avanzado quedan para una siguiente iteración. El motor ML no utiliza CUDA porque estos estimadores de scikit-learn se ejecutan en CPU; CUDA se aprovecha en los adaptadores PyTorch/Deep Learning y LLM.
 
 ## Motor Deep Learning: PyTorch (primera implementación)
 
