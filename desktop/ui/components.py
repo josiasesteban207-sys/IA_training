@@ -63,3 +63,26 @@ def create_panel(title: str | None = None, description: str | None = None):
         content.addWidget(detail)
 
     return panel, content
+
+
+def add_page_header_widgets(
+    layout: QVBoxLayout,
+    eyebrow: str,
+    title: QLabel,
+    description: QLabel,
+) -> None:
+    """Normalize existing page heading widgets without changing page behavior."""
+    header = QVBoxLayout()
+    header.setContentsMargins(0, 0, 0, 4)
+    header.setSpacing(5)
+
+    eyebrow_label = QLabel(eyebrow.upper())
+    eyebrow_label.setObjectName("PageEyebrow")
+    title.setObjectName("PageTitle")
+    description.setObjectName("PageDescription")
+    description.setWordWrap(True)
+
+    header.addWidget(eyebrow_label)
+    header.addWidget(title)
+    header.addWidget(description)
+    layout.addLayout(header)
