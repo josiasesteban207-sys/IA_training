@@ -1,4 +1,4 @@
-"""Smoke tests for all integrated Desktop sections and core adapters."""
+"""Smoke tests for integrated Desktop sections and core adapters."""
 from pathlib import Path
 
 import pytest
@@ -37,6 +37,7 @@ def test_desktop_connects_all_nine_sections(qt_app):
         for index in range(9):
             window.navigate(index)
             assert window.stack.currentIndex() == index
+            assert window.section_label.text() == window.page_names[index]
     finally:
         window.close()
         window.deleteLater()
@@ -66,12 +67,29 @@ def test_evaluation_page_does_not_run_without_selected_data(qt_app):
         qt_app.processEvents()
 
 
-def test_research_lab_does_not_search_on_open(qt_app):
+def test_research_lab_starts_offline_and_does_not_search_on_open(qt_app):
     page = ResearchLabPage()
     try:
         assert page.worker is None
         assert page.results.toPlainText() == ""
-        assert page.search_button.isEnabled()
+        assert page.source_mode.currentData() == "offline"
+        assert page.search_button.isEnabled() is False
+        assert "no se realizarán solicitudes de red" in page.status.text().lower()
+    finally:
+        page.close()
+        page.deleteLater()
+        qt_app.processEvents()
+
+
+def test_research_lab_requires_explicit_web_opt_in(qt_app):
+    page = ResearchLabPage()
+    try:
+        page.source_mode.setCurrentIndex(1)
+        assert page.source_mode.currentData() == "duckduckgo"
+        assert page.search_button.isEnabled() is True
+        page.source_mode.setCurrentIndex(0)
+        assert page.search_button.isEnabled() is False
+        assert page.worker is None
     finally:
         page.close()
         page.deleteLater()
