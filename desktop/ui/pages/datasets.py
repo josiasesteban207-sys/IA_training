@@ -72,12 +72,25 @@ class DatasetsPage(QWidget):
         except Exception as error:
             QMessageBox.critical(self, "No se pudo analizar", str(error))
             return
+        try:
+            intake = DataIntakeService().inspect(self.dataset_path)
+            families = ", ".join(intake.candidate_families) or "Ninguna asignación automática"
+            intake_summary = (
+                f"\nPreflight de ingesta: {intake.detected_format}\n"
+                f"Familias candidatas: {families}\n"
+                f"Archivos rechazados: {intake.rejected_files}\n"
+                f"SHA-256 del conjunto: {intake.dataset_sha256}\n"
+                + "\n".join(f"Advertencia: {warning}" for warning in intake.warnings)
+            )
+        except Exception as error:
+            intake_summary = f"\nPreflight de ingesta no disponible: {error}"
         self.output.setPlainText(
             f"Tipo detectado: {profile.tipo}\nArchivos: {profile.total_archivos}\n"
             f"Válidos: {profile.archivos_validos}\nCorruptos: {profile.archivos_corruptos}\n"
             f"Duplicados: {profile.duplicados}\nTamaño validado: {profile.tamano_bytes:,} bytes\n"
-            f"Extensiones: {profile.extensiones}\nClases: {profile.clases}\n\n"
-            "El análisis es de solo lectura. No elimina duplicados ni archivos corruptos."
+            f"Extensiones: {profile.extensiones}\nClases: {profile.clases}\n"
+            f"{intake_summary}\n\n"
+            "El análisis es de solo lectura. No elimina, ejecuta, extrae ni sube archivos."
         )
 
     def choose_intake_file(self) -> None:
