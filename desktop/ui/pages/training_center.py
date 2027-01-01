@@ -4,7 +4,7 @@ import uuid
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
-from desktop.ui.components import create_page_layout
+from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
@@ -52,8 +52,7 @@ class TrainingCenterPage(QWidget):
         )
         subtitle.setObjectName("Muted")
         subtitle.setWordWrap(True)
-        root.addWidget(title)
-        root.addWidget(subtitle)
+        add_page_header_widgets(root, "MODEL TRAINING", title, subtitle)
         panel = QFrame()
         panel.setObjectName("Panel")
         layout = QVBoxLayout(panel)
