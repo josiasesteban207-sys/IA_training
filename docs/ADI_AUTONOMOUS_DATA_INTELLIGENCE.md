@@ -27,14 +27,14 @@ Implemented:
 - Candidate decisions are persisted atomically in a local state file.
 - Audit events are append-only JSONL records linked by SHA-256 hashes; appends reject a corrupted chain.
 - Quarantine decisions are persisted and audited.
-- A transition-readiness report exposes evidence checks without automatically enabling Level 3.
+- A transition-readiness report exposes evidence checks without automatically enabling Level 3. A Level 3 policy also requires the explicit `level_3_activation_approved=True` configuration flag.
 
 Current limits:
 - Only local intake is implemented as an ADI source adapter. Web acquisition is not wired into ADI.
 - Structural preflight is not semantic dataset validation. Relevance evidence and task-specific label quality still need to be supplied or implemented by engine-specific analyzers.
 - License verification and provenance verification are explicit evidence inputs, not legal determinations made by ADI.
 - The current state store is local JSON and the audit log is local JSONL; multi-process locking and remote/shared storage are not implemented.
-- Level 3 policy evaluation exists for isolated tests, but production activation is not enabled by a readiness report. It requires a separately reviewed policy configuration and deployment gate.
+- Level 3 policy evaluation exists for isolated tests, but production activation is not enabled by a readiness report. Constructing a Level 3 policy is rejected unless `level_3_activation_approved=True` is explicitly supplied after a separately reviewed policy configuration and deployment gate.
 
 ## Autonomy levels
 
