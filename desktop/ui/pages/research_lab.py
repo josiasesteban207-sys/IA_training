@@ -4,7 +4,7 @@ from html import escape
 from PySide6.QtCore import QThread, Signal
 from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import (
-    QComboBox, QFormLayout, QFrame, QLabel, QLineEdit, QPushButton, QTextBrowser,
+    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextBrowser,
     QVBoxLayout, QWidget,
 )
 
@@ -52,7 +52,15 @@ class ResearchLabPage(QWidget):
         panel = QFrame()
         panel.setObjectName("Panel")
         layout = QVBoxLayout(panel)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(13)
+        section = QLabel("PARÁMETROS DE INVESTIGACIÓN")
+        section.setObjectName("SectionEyebrow")
+        layout.addWidget(section)
         form = QFormLayout()
+        form.setHorizontalSpacing(18)
+        form.setVerticalSpacing(11)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.topic = QLineEdit()
         self.topic.setPlaceholderText("Ej. modelos ligeros de visión por computadora")
         self.data_type = QLineEdit("machine learning")
@@ -69,7 +77,10 @@ class ResearchLabPage(QWidget):
         self.search_button = QPushButton("Buscar en la web")
         self.search_button.setObjectName("PrimaryAction")
         self.search_button.setEnabled(False)
-        layout.addWidget(self.search_button)
+        actions = QHBoxLayout()
+        actions.addWidget(self.search_button)
+        actions.addStretch(1)
+        layout.addLayout(actions)
         self.status = QLabel(
             "Modo offline activo. No se realizarán solicitudes de red. "
             "Selecciona DuckDuckGo para habilitar la búsqueda web."
@@ -77,6 +88,9 @@ class ResearchLabPage(QWidget):
         self.status.setObjectName("Muted")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        results_heading = QLabel("FUENTES CANDIDATAS")
+        results_heading.setObjectName("SectionEyebrow")
+        layout.addWidget(results_heading)
         self.results = QTextBrowser()
         self.results.setObjectName("TechnicalOutput")
         self.results.setOpenExternalLinks(True)
