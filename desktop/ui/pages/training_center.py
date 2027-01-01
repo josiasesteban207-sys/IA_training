@@ -4,6 +4,7 @@ import uuid
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal
+from desktop.ui.components import create_page_layout
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QMessageBox, QPushButton, QTextEdit, QVBoxLayout, QWidget,
@@ -41,8 +42,7 @@ class TrainingCenterPage(QWidget):
         self.dataset_path = None
         self.worker = None
         self._architecture_recommendation_valid = False
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 26, 28, 28)
+        root = create_page_layout(self)
         title = QLabel("Training Center")
         title.setObjectName("PageTitle")
         subtitle = QLabel(
