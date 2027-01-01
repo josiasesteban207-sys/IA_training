@@ -240,11 +240,13 @@ class AutonomousDataIntelligence:
         license_id: str | None,
         license_verified: bool,
         provenance_verified: bool = True,
-        quality_score: float = 1.0,
-        relevance_score: float = 1.0,
-        quality_verified: bool = True,
+        quality_score: float | None = None,
+        relevance_score: float = 0.0,
+        quality_verified: bool | None = None,
     ) -> tuple[ADICandidate, DataIntakeReport, AdmissionDecision]:
         report = self.intake.inspect(source)
+        structural_score = (report.valid_files / report.total_files) if report.total_files else 0.0
+        structural_verified = report.total_files > 0 and report.rejected_files == 0 and bool(report.candidate_families)
         candidate = ADICandidate(
             candidate_id=sha256(f"{report.dataset_sha256}|local|{str(source)}".encode("utf-8")).hexdigest(),
             source_kind="local",
@@ -256,9 +258,9 @@ class AutonomousDataIntelligence:
             license_id=license_id,
             license_verified=bool(license_verified),
             provenance_verified=bool(provenance_verified),
-            quality_score=self._score("quality_score", quality_score),
+            quality_score=self._score("quality_score", structural_score if quality_score is None else quality_score),
             relevance_score=self._score("relevance_score", relevance_score),
-            quality_verified=bool(quality_verified),
+            quality_verified=structural_verified if quality_verified is None else bool(quality_verified),
         )
         decision = self.evaluate(candidate)
         return candidate, report, decision
