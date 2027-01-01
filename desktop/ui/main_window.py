@@ -33,8 +33,8 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("AI_TRAINER 2.0")
-        self.resize(1480, 940)
-        self.setMinimumSize(1120, 720)
+        self.resize(1500, 960)
+        self.setMinimumSize(1080, 700)
         self.setStyleSheet(STYLESHEET)
 
         shell = QWidget()
@@ -49,14 +49,14 @@ class MainWindow(QMainWindow):
 
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(258)
+        sidebar.setFixedWidth(272)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(16, 22, 16, 16)
+        side.setContentsMargins(18, 24, 18, 18)
         side.setSpacing(4)
 
         brand = QLabel("AI_TRAINER")
         brand.setObjectName("Brand")
-        eyebrow = QLabel("NEURAL WORKSPACE")
+        eyebrow = QLabel("INTELLIGENCE WORKSPACE")
         eyebrow.setObjectName("Eyebrow")
         side.addWidget(brand)
         side.addWidget(eyebrow)
@@ -101,12 +101,12 @@ class MainWindow(QMainWindow):
         topbar = QFrame()
         topbar.setObjectName("TopBar")
         topbar_layout = QHBoxLayout(topbar)
-        topbar_layout.setContentsMargins(28, 14, 28, 14)
+        topbar_layout.setContentsMargins(30, 16, 30, 16)
         self.section_label = QLabel("Overview")
         self.section_label.setObjectName("TopBarTitle")
         topbar_layout.addWidget(self.section_label)
         topbar_layout.addStretch(1)
-        build_tag = QLabel("2.0 · DEVELOPMENT")
+        build_tag = QLabel("AI LAB  /  2.0")
         build_tag.setObjectName("BuildTag")
         topbar_layout.addWidget(build_tag)
 
@@ -119,7 +119,7 @@ class MainWindow(QMainWindow):
 
         status = QStatusBar()
         status.showMessage(
-            "Workspace local · Las operaciones de entrenamiento y red requieren autorización explícita"
+            "LOCAL WORKSPACE     •     Entrenamiento y acceso a red requieren autorización explícita"
         )
         self.setStatusBar(status)
         self.navigate(0)
