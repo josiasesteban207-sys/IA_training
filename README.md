@@ -4,7 +4,7 @@ Plataforma multimodelo para preparar datasets, entrenar, evaluar, optimizar, reg
 
 ## AI_TRAINER 2.0 Preview
 
-Consulta `docs/AI_TRAINER_2_0_RELEASE_CRITERIA.md` para los límites actuales por familia, la política de ingesta, el modo de investigación offline y los criterios exigidos para declarar una versión estable. Dataset Manager incorpora preflight local de archivos y compatibilidad con familias de motor. Model Studio incluye un recomendador heurístico de arquitectura MLP tabular con presupuesto de parámetros y exportación de topología propuesta al Neural Visualizer; no crea pesos ni inicia entrenamiento. El visor ONNX sigue siendo una herramienta de inspección/interoperabilidad, no un motor de entrenamiento.
+Consulta `docs/AI_TRAINER_2_0_RELEASE_CRITERIA.md` para los límites actuales por familia, la política de ingesta, el modo de investigación offline y los criterios exigidos para declarar una versión estable. Dataset Manager incorpora preflight local de archivos y compatibilidad con familias de motor. Training Center puede entrenar MLP tabular con capas sugeridas automáticamente y presupuesto de parámetros, además de los estimadores clásicos. Model Studio permite exportar la topología propuesta al Neural Visualizer; ese snapshot no contiene pesos ni activaciones entrenadas. El visor ONNX sigue siendo una herramienta de inspección/interoperabilidad, no un motor de entrenamiento.
 
 
 ## Estado y alcance
