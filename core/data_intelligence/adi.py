@@ -202,7 +202,7 @@ class AutonomousDataIntelligence:
         temporary = Path(temporary_name)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                stream.write(encoded + "\\n")
+                stream.write(encoded + "\n")
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, self.state_path)
