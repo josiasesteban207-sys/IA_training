@@ -72,7 +72,10 @@ class SettingsPage(QWidget):
                 f"{profile.espacio_total_gb:.2f} GB\n"
                 f"ML disponible: {profile.soporta_ml}\n"
                 f"DL disponible: {profile.soporta_dl}\n"
-                f"Híbrido disponible: {profile.soporta_hibrido}"
+                f"Híbrido disponible: {profile.soporta_hibrido}\n\n"
+                f"Recomendaciones:\n"
+                + ("\n".join(f"• {item}" for item in profile.recomendaciones)
+                   if profile.recomendaciones else "Sin recomendaciones adicionales.")
             )
         except Exception as error:
             self.output.setPlainText(f"No se pudo obtener el diagnóstico: {error}")
