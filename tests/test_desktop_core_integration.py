@@ -62,9 +62,11 @@ def test_model_studio_exposes_bounded_architecture_advisor(qt_app):
         assert page.recommendation_output.toPlainText() == ""
         page.recommend_button.click()
         output = page.recommendation_output.toPlainText()
-        assert "Arquitectura: tabular_mlp" in output
-        assert "Capas ocultas:" in output
-        assert "Parámetros estimados:" in output
+        assert page.metric_architecture.value_label.text() == "tabular_mlp"
+        assert page.metric_layers.value_label.text().isdigit()
+        assert page.metric_parameters.value_label.text().replace(",", "").isdigit()
+        assert "Topología propuesta" in output
+        assert "CRITERIOS" in output
         assert page.export_proposal_button.isEnabled() is True
     finally:
         page.close()
