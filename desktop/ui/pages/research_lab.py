@@ -67,6 +67,7 @@ class ResearchLabPage(QWidget):
         form.addRow("Limitar a sitio web", self.domain)
         layout.addLayout(form)
         self.search_button = QPushButton("Buscar en la web")
+        self.search_button.setObjectName("PrimaryAction")
         self.search_button.setEnabled(False)
         layout.addWidget(self.search_button)
         self.status = QLabel(
@@ -77,6 +78,7 @@ class ResearchLabPage(QWidget):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         self.results = QTextBrowser()
+        self.results.setObjectName("TechnicalOutput")
         self.results.setOpenExternalLinks(True)
         self.results.setPlaceholderText("Los resultados y enlaces aparecerán aquí.")
         layout.addWidget(self.results, 1)
