@@ -386,20 +386,24 @@ class AutonomousDataIntelligence:
         with self._lock:
             return self._decisions.get(candidate_id)
 
-    def transition_readiness(self, reviewed_samples: int, *, false_accept_rate: float | None, false_reject_rate: float | None, dry_run_passed: bool, rollback_tests_passed: bool, audit_verified: bool | None = None) -> dict[str, Any]:
+    def transition_readiness(self, reviewed_samples: int, *, false_accept_rate: float | None, false_reject_rate: float | None, dry_run_passed: bool, rollback_tests_passed: bool, audit_verified: bool | None = None, maximum_false_accept_rate: float = 0.01, maximum_false_reject_rate: float = 0.10) -> dict[str, Any]:
         if isinstance(reviewed_samples, bool) or not isinstance(reviewed_samples, int) or reviewed_samples < 0:
             raise ValueError("reviewed_samples debe ser un entero no negativo.")
-        metrics_ok = all(
-            value is not None and not isinstance(value, bool) and isinstance(value, (int, float))
-            and 0 <= value <= 1
-            for value in (false_accept_rate, false_reject_rate)
+        for name, value in (("maximum_false_accept_rate", maximum_false_accept_rate), ("maximum_false_reject_rate", maximum_false_reject_rate)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+                raise ValueError(f"{name} debe estar entre 0 y 1.")
+        metrics_ok = (
+            false_accept_rate is not None and not isinstance(false_accept_rate, bool)
+            and isinstance(false_accept_rate, (int, float)) and 0 <= false_accept_rate <= maximum_false_accept_rate
+            and false_reject_rate is not None and not isinstance(false_reject_rate, bool)
+            and isinstance(false_reject_rate, (int, float)) and 0 <= false_reject_rate <= maximum_false_reject_rate
         )
         audit_ok = self.audit.verify() if audit_verified is None else bool(audit_verified) and self.audit.verify()
         ready = reviewed_samples >= 100 and metrics_ok and dry_run_passed and rollback_tests_passed and audit_ok
         return {
             "ready": ready, "reviewed_samples": reviewed_samples,
             "minimum_reviewed_samples": 100, "false_accept_rate": false_accept_rate,
-            "false_reject_rate": false_reject_rate, "dry_run_passed": bool(dry_run_passed),
+            "false_reject_rate": false_reject_rate, "maximum_false_accept_rate": maximum_false_accept_rate,\n            "maximum_false_reject_rate": maximum_false_reject_rate, "dry_run_passed": bool(dry_run_passed),
             "rollback_tests_passed": bool(rollback_tests_passed), "audit_verified": audit_ok,
             "policy_version": self.policy.version,
             "note": "Readiness is advisory; Level 3 still requires explicit policy configuration and deployment approval.",
