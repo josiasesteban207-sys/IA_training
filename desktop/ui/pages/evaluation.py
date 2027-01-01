@@ -2,6 +2,7 @@
 import csv
 from pathlib import Path
 
+from desktop.ui.components import create_page_layout
 from PySide6.QtWidgets import (
     QComboBox, QFileDialog, QFormLayout, QFrame, QLabel, QMessageBox,
     QPushButton, QTextEdit, QVBoxLayout, QWidget,
@@ -15,8 +16,7 @@ class EvaluationPage(QWidget):
     def __init__(self):
         super().__init__()
         self.csv_path = None
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 26, 28, 28)
+        root = create_page_layout(self)
         title = QLabel("Evaluation")
         title.setObjectName("PageTitle")
         subtitle = QLabel("Evaluación reproducible desde un CSV de etiquetas reales y predicciones. No carga ni ejecuta artefactos de modelos.")
