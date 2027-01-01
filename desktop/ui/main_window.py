@@ -1,4 +1,4 @@
-"""Main window and sidebar navigation."""
+"""Main window and sidebar navigation for AI_TRAINER Desktop 2.0 preview."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
@@ -18,16 +18,20 @@ from desktop.ui.theme import STYLESHEET
 
 
 class MainWindow(QMainWindow):
+    """Application shell with persistent navigation and section context."""
+
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("AI_TRAINER Desktop")
-        self.resize(1280, 820)
-        self.setMinimumSize(960, 640)
+        self.setWindowTitle("AI_TRAINER 2.0")
+        self.resize(1440, 900)
+        self.setMinimumSize(1100, 700)
         self.setStyleSheet(STYLESHEET)
 
         shell = QWidget()
         outer = QVBoxLayout(shell)
         outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
         body = QWidget()
         row = QHBoxLayout(body)
         row.setContentsMargins(0, 0, 0, 0)
@@ -35,32 +39,44 @@ class MainWindow(QMainWindow):
 
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(238)
+        sidebar.setFixedWidth(248)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(16, 24, 16, 18)
-        side.setSpacing(8)
+        side.setSpacing(7)
+
         brand = QLabel("AI_TRAINER")
         brand.setObjectName("Brand")
-        eyebrow = QLabel("DESKTOP RESEARCH")
+        eyebrow = QLabel("INTELLIGENCE WORKSPACE")
         eyebrow.setObjectName("Eyebrow")
         side.addWidget(brand)
         side.addWidget(eyebrow)
-        side.addSpacing(26)
+        side.addSpacing(24)
 
         self.stack = QStackedWidget()
         self.nav_buttons: list[QPushButton] = []
-        pages = [
-            ("Overview", DashboardPage()),
-            ("Model Studio", ModelStudioPage()),
-            ("Training Center", TrainingCenterPage()),
-            ("Datasets", DatasetsPage()),
-            ("Evaluation", EvaluationPage()),
-            ("Neural Visualizer", NeuralVisualizerPage()),
-            ("Experiment Manager", ExperimentsPage()),
-            ("Research Lab", ResearchLabPage()),
-            ("Settings & Hardware", SettingsPage()),
+        self.page_names = [
+            "Overview",
+            "Model Studio",
+            "Training Center",
+            "Datasets",
+            "Evaluation",
+            "Neural Visualizer",
+            "Experiment Manager",
+            "Research Lab",
+            "Settings & Hardware",
         ]
-        for index, (name, page) in enumerate(pages):
+        pages = [
+            DashboardPage(),
+            ModelStudioPage(),
+            TrainingCenterPage(),
+            DatasetsPage(),
+            EvaluationPage(),
+            NeuralVisualizerPage(),
+            ExperimentsPage(),
+            ResearchLabPage(),
+            SettingsPage(),
+        ]
+        for index, (name, page) in enumerate(zip(self.page_names, pages)):
             self.stack.addWidget(page)
             button = QPushButton(name)
             button.setObjectName("NavButton")
@@ -73,20 +89,43 @@ class MainWindow(QMainWindow):
             side.addWidget(button)
 
         side.addStretch(1)
-        footer = QLabel("LOCAL WORKSPACE\nAI_TRAINER · 0.3.0")
+        footer = QLabel("LOCAL-FIRST WORKSPACE\nAI_TRAINER · 2.0 PREVIEW")
         footer.setObjectName("Muted")
         side.addWidget(footer)
+
+        content = QWidget()
+        content_layout = QVBoxLayout(content)
+        content_layout.setContentsMargins(0, 0, 0, 0)
+        content_layout.setSpacing(0)
+
+        topbar = QFrame()
+        topbar.setObjectName("TopBar")
+        topbar_layout = QHBoxLayout(topbar)
+        topbar_layout.setContentsMargins(26, 14, 26, 14)
+        self.section_label = QLabel("Overview")
+        self.section_label.setObjectName("TopBarTitle")
+        topbar_layout.addWidget(self.section_label)
+        topbar_layout.addStretch(1)
+        build_tag = QLabel("2.0 · DEVELOPMENT PREVIEW")
+        build_tag.setObjectName("BuildTag")
+        topbar_layout.addWidget(build_tag)
+
+        content_layout.addWidget(topbar)
+        content_layout.addWidget(self.stack, 1)
         row.addWidget(sidebar)
-        row.addWidget(self.stack, 1)
-        outer.addWidget(body)
+        row.addWidget(content, 1)
+        outer.addWidget(body, 1)
         self.setCentralWidget(shell)
 
         status = QStatusBar()
-        status.showMessage("Desktop inicializado · Core local y Research Lab web")
+        status.showMessage("Local workspace ready · Training and network actions require explicit approval")
         self.setStatusBar(status)
         self.navigate(0)
 
     def navigate(self, index: int) -> None:
+        if not 0 <= index < self.stack.count():
+            raise IndexError(f"Índice de navegación fuera de rango: {index}")
         self.stack.setCurrentIndex(index)
+        self.section_label.setText(self.page_names[index])
         for button_index, button in enumerate(self.nav_buttons):
             button.setChecked(button_index == index)
