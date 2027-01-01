@@ -34,7 +34,7 @@ Network access is optional. The existing research adapter uses DuckDuckGo's HTML
 
 ## Architecture recommendations and neural visualization
 
-The `core.planning.architecture_recommender` module provides a deterministic, parameter-budgeted MLP starting-point heuristic for tabular tasks. Training Center can pass the suggested hidden-layer widths to the scikit-learn MLP classifier/regressor after explicit approval. The recommendation does not promise best accuracy; manual layer widths remain available, and the engine independently enforces the parameter budget.
+The `core.planning.architecture_recommender` module provides a deterministic, parameter-budgeted MLP starting-point heuristic for tabular tasks. Training Center can pass the suggested hidden-layer widths to the scikit-learn MLP classifier/regressor after explicit approval. The recommendation does not promise best accuracy; manual layer widths remain available, and the engine independently enforces the parameter budget. MLP results record iteration count, loss, iteration-limit status, and any convergence warnings so a completed process is not confused with a converged model.
 
 The Neural Field Visualizer is evidence-based. It may show known topology, stored weights, explicitly captured activations, and recorded training steps. It must not invent neurons, weights, activations, gradients, or training history. A layer width is a model feature/channel count where the adapter can establish that fact, not necessarily a biological-style neuron count.
 
