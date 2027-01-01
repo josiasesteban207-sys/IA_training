@@ -1,6 +1,11 @@
 # AI_TRAINER
 
-Plataforma multimodelo para preparar datasets, entrenar, evaluar, optimizar, registrar y exportar modelos de Machine Learning, Deep Learning y LLM. GISAM es un caso de uso, no el límite del proyecto. La arquitectura contempla ejecución local y remota supervisada, con selección automática o manual de hardware. Incluye un flujo especializado FER-2013 para GISAM. Consulta `docs/MULTIMODEL_ARCHITECTURE.md` para la arquitectura objetivo, `PROJECT_STATUS.md` para el estado del proyecto y `MODEL_CARD.md` para comparar los modelos y revisar sus limitaciones.
+Plataforma multimodelo para preparar datasets, entrenar, evaluar, optimizar, registrar y exportar modelos de Machine Learning, Deep Learning y LLM. GISAM es un caso de uso, no el límite del proyecto. La rama de trabajo `feature/integracion-general-modulos-entrenamiento` contiene el rediseño de escritorio 2.0 Preview y el trabajo inicial de integración; no representa todavía un release estable. La arquitectura contempla ejecución local y remota supervisada, con selección automática o manual de hardware. Incluye un flujo especializado FER-2013 para GISAM. Consulta `docs/MULTIMODEL_ARCHITECTURE.md` para la arquitectura objetivo, `PROJECT_STATUS.md` para el estado del proyecto y `MODEL_CARD.md` para comparar los modelos y revisar sus limitaciones.
+
+## AI_TRAINER 2.0 Preview
+
+Consulta `docs/AI_TRAINER_2_0_RELEASE_CRITERIA.md` para los límites actuales por familia, la política de ingesta, el modo de investigación offline y los criterios exigidos para declarar una versión estable. Model Studio incluye un recomendador heurístico de arquitectura MLP tabular con presupuesto de parámetros; la propuesta no se aplica automáticamente ni garantiza rendimiento. El visor ONNX sigue siendo una herramienta de inspección/exportación, no un motor de entrenamiento.
+
 
 ## Estado y alcance
 
