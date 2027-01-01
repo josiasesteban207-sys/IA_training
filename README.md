@@ -168,6 +168,11 @@ Consulta [docs/LLM_EVALUATION_CALIBRATION.md](docs/LLM_EVALUATION_CALIBRATION.md
 
 Consulta [docs/LLM_EVALUATION_DRIFT.md](docs/LLM_EVALUATION_DRIFT.md) para perfiles de distribución de puntuaciones, métricas PSI y Jensen-Shannon, detección temporal de cambios persistentes e informes de revisión humana.
 
+
+## Autonomous Data Intelligence (ADI)
+
+Consulta [docs/ADI_AUTONOMOUS_DATA_INTELLIGENCE.md](docs/ADI_AUTONOMOUS_DATA_INTELLIGENCE.md) para el diseño de adquisición y preparación de datos con autonomía supervisada de Nivel 2, salvaguardas, separación del Training Manager y transición limpia basada en evidencia hacia Nivel 3.
+
 ## Automatización supervisada
 
 Consulta [docs/SUPERVISED_AUTOMATION.md](docs/SUPERVISED_AUTOMATION.md) para políticas allowlist, planes dry-run, aprobación humana ligada al hash del plan, ejecución idempotente mediante adaptadores explícitos y rollback condicionado. El módulo no ejecuta comandos ni despliega modelos por su cuenta.
