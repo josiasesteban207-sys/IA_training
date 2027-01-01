@@ -3,6 +3,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
+from desktop.ui.components import create_page_layout
 from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 
@@ -10,8 +11,7 @@ class NeuralVisualizerPage(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self.snapshot_path: Path | None = None
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 26, 28, 28)
+        root = create_page_layout(self)
         title = QLabel("Neural Visualizer")
         title.setObjectName("PageTitle")
         subtitle = QLabel("Visor 3D/4D existente. Importa snapshots JSON exportados desde Model Studio o desde los adaptadores de entrenamiento.")
