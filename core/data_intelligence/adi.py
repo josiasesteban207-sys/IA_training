@@ -161,12 +161,12 @@ class AutonomousDataIntelligence:
         *,
         intake: DataIntakeService | None = None,
         audit_path: str | Path = "data/adi/audit.jsonl",
-        state_path: str | Path = "data/adi/state.json",
+        state_path: str | Path | None = None,
     ) -> None:
         self.policy = policy or ADIPolicy()
         self.intake = intake or DataIntakeService()
         self.audit = ADIAuditLog(audit_path)
-        self.state_path = Path(state_path)
+        self.state_path = Path(state_path) if state_path is not None else self.audit.path.with_name("state.json")
         self._decisions: dict[str, AdmissionDecision] = {}
         self._candidates: dict[str, ADICandidate] = {}
         self._lock = threading.RLock()
