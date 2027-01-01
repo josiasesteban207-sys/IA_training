@@ -23,6 +23,11 @@ from core.telemetry.resources import ResourceMonitor
 from core.telemetry.experiment_store import ExperimentTelemetryStore
 
 from core.engines.contracts import TrainingRequest, TrainingResult
+from core.engines.dl_architecture import (
+    build_cnn,
+    estimate_cnn_parameters,
+    normalize_architecture_config,
+)
 from core.runtime.device import detect_device
 from core.runtime.torch_precision import (
     autocast_context,
@@ -99,14 +104,9 @@ def _split_samples(samples, class_names, validation_split: float, seed: int):
 
 
 
-def _parameter_count(num_classes: int) -> int:
-    """Parameter count for baseline_cnn_v1, used only for checkpoint sizing."""
-    return (
-        (3 * 16 * 3 * 3 + 16)
-        + (16 * 32 * 3 * 3 + 32)
-        + (32 * 64 * 3 * 3 + 64)
-        + (64 * num_classes + num_classes)
-    )
+def _parameter_count(num_classes: int, config) -> int:
+    """Estimate parameters for the selected CNN before allocating the model."""
+    return estimate_cnn_parameters(num_classes, normalize_architecture_config(config))
 
 
 def _resource_preflight(artifact_path: Path, samples, config, signature: CalibrationSignature, calibration_store: CalibrationStore):
@@ -122,7 +122,7 @@ def _resource_preflight(artifact_path: Path, samples, config, signature: Calibra
     )
     epochs = int(config.get("epochs", 5))
     batch_size = int(config.get("batch_size", 16))
-    parameter_bytes = _parameter_count(len({label for _, label in samples})) * 4
+    parameter_bytes = _parameter_count(len({label for _, label in samples}), config) * 4
     checkpoint_bytes = parameter_bytes + 1024 * 1024
     measured_throughput, calibration_count = calibration_store.median_throughput(signature)
     forecast = estimate_training(
@@ -174,22 +174,9 @@ def _resource_preflight(artifact_path: Path, samples, config, signature: Calibra
         ],
     }
 
-def _build_model(num_classes: int):
-    import torch.nn as nn
-
-    return nn.Sequential(
-        nn.Conv2d(3, 16, kernel_size=3, padding=1),
-        nn.ReLU(inplace=True),
-        nn.MaxPool2d(2),
-        nn.Conv2d(16, 32, kernel_size=3, padding=1),
-        nn.ReLU(inplace=True),
-        nn.MaxPool2d(2),
-        nn.Conv2d(32, 64, kernel_size=3, padding=1),
-        nn.ReLU(inplace=True),
-        nn.AdaptiveAvgPool2d((1, 1)),
-        nn.Flatten(),
-        nn.Linear(64, num_classes),
-    )
+def _build_model(num_classes: int, config):
+    """Compatibility wrapper around the configurable CNN factory."""
+    return build_cnn(num_classes, normalize_architecture_config(config))
 
 
 class PyTorchDLEngine:
@@ -205,6 +192,7 @@ class PyTorchDLEngine:
             )
         if config.get("task", "image_classification") != "image_classification":
             raise ValueError("Esta versión DL admite image_classification.")
+        architecture_config = normalize_architecture_config(config)
         dataset_dir = config.get("dataset_dir")
         artifact_dir = config.get("artifact_dir")
         neural_field_enabled = config.get("neural_field_enabled", False)
@@ -260,7 +248,7 @@ class PyTorchDLEngine:
         runtime = resolve_precision(device, config.get("precision", "auto"))
         signature = CalibrationSignature(
             family="dl",
-            architecture="baseline_cnn_v1",
+            architecture=architecture_config["name"],
             device=str(device),
             precision=runtime.precision,
             image_size=int(config.get("image_size", 64)),
@@ -282,6 +270,7 @@ class PyTorchDLEngine:
 
         started_at = time.perf_counter()
         config = request.config
+        architecture_config = normalize_architecture_config(config)
         dataset_dir = Path(str(config["dataset_dir"])).expanduser()
         artifact_dir = Path(str(config["artifact_dir"])).expanduser()
         artifact_path = artifact_dir / f"{request.experiment_id}.pt"
@@ -337,7 +326,7 @@ class PyTorchDLEngine:
         runtime = resolve_precision(device, config.get("precision", "auto"))
         signature = CalibrationSignature(
             family="dl",
-            architecture="baseline_cnn_v1",
+            architecture=architecture_config["name"],
             device=str(device),
             precision=runtime.precision,
             image_size=image_size,
@@ -351,7 +340,7 @@ class PyTorchDLEngine:
         preflight = _resource_preflight(
             artifact_path, samples, config, signature, calibration_store
         )
-        model = _build_model(len(class_names)).to(device)
+        model = _build_model(len(class_names), config).to(device)
         optimizer = torch.optim.Adam(
             model.parameters(), lr=float(config.get("learning_rate", 0.001))
         )
@@ -465,7 +454,9 @@ class PyTorchDLEngine:
             torch.save(
                 {
                     "state_dict": best_state,
-                    "architecture": "baseline_cnn_v1",
+                    "architecture": architecture_config["name"],
+                    "architecture_config": architecture_config,
+                    "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
                     "class_names": class_names,
                     "image_size": image_size,
                     "experiment_id": request.experiment_id,
@@ -522,7 +513,9 @@ class PyTorchDLEngine:
             metadata={
                 "task": "image_classification",
                 "framework": "pytorch",
-                "architecture": "baseline_cnn_v1",
+                "architecture": architecture_config["name"],
+                "architecture_config": architecture_config,
+                "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
                 "device": str(device),
                 "precision": runtime.precision,
                 "epochs_requested": epochs,
