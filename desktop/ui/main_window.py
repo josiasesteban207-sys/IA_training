@@ -1,4 +1,4 @@
-"""Main window and sidebar navigation for AI_TRAINER Desktop 2.0 preview."""
+"""Main application shell and grouped navigation for AI_TRAINER 2.0."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
@@ -18,13 +18,23 @@ from desktop.ui.theme import STYLESHEET
 
 
 class MainWindow(QMainWindow):
-    """Application shell with persistent navigation and section context."""
+    """Persistent workspace shell. Every destination is instantiated here."""
+
+    NAVIGATION = (
+        ("WORKSPACE", (("Overview", DashboardPage),)),
+        ("BUILD", (("Model Studio", ModelStudioPage), ("Training Center", TrainingCenterPage))),
+        ("DATA & QUALITY", (("Datasets", DatasetsPage), ("Evaluation", EvaluationPage))),
+        ("INSIGHT", (("Neural Visualizer", NeuralVisualizerPage),
+                     ("Experiment Manager", ExperimentsPage),
+                     ("Research Lab", ResearchLabPage))),
+        ("SYSTEM", (("Settings & Hardware", SettingsPage),)),
+    )
 
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("AI_TRAINER 2.0")
-        self.resize(1440, 900)
-        self.setMinimumSize(1100, 700)
+        self.resize(1480, 940)
+        self.setMinimumSize(1120, 720)
         self.setStyleSheet(STYLESHEET)
 
         shell = QWidget()
@@ -33,63 +43,53 @@ class MainWindow(QMainWindow):
         outer.setSpacing(0)
 
         body = QWidget()
-        row = QHBoxLayout(body)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(0)
+        body_row = QHBoxLayout(body)
+        body_row.setContentsMargins(0, 0, 0, 0)
+        body_row.setSpacing(0)
 
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(248)
+        sidebar.setFixedWidth(258)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(16, 24, 16, 18)
-        side.setSpacing(7)
+        side.setContentsMargins(16, 22, 16, 16)
+        side.setSpacing(4)
 
         brand = QLabel("AI_TRAINER")
         brand.setObjectName("Brand")
-        eyebrow = QLabel("INTELLIGENCE WORKSPACE")
+        eyebrow = QLabel("NEURAL WORKSPACE")
         eyebrow.setObjectName("Eyebrow")
         side.addWidget(brand)
         side.addWidget(eyebrow)
-        side.addSpacing(24)
+        side.addSpacing(18)
 
         self.stack = QStackedWidget()
+        self.page_names: list[str] = []
         self.nav_buttons: list[QPushButton] = []
-        self.page_names = [
-            "Overview",
-            "Model Studio",
-            "Training Center",
-            "Datasets",
-            "Evaluation",
-            "Neural Visualizer",
-            "Experiment Manager",
-            "Research Lab",
-            "Settings & Hardware",
-        ]
-        pages = [
-            DashboardPage(),
-            ModelStudioPage(),
-            TrainingCenterPage(),
-            DatasetsPage(),
-            EvaluationPage(),
-            NeuralVisualizerPage(),
-            ExperimentsPage(),
-            ResearchLabPage(),
-            SettingsPage(),
-        ]
-        for index, (name, page) in enumerate(zip(self.page_names, pages)):
-            self.stack.addWidget(page)
-            button = QPushButton(name)
-            button.setObjectName("NavButton")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            button.clicked.connect(
-                lambda checked=False, page_index=index: self.navigate(page_index)
-            )
-            self.nav_buttons.append(button)
-            side.addWidget(button)
+        self.pages: list[QWidget] = []
+
+        for group_name, destinations in self.NAVIGATION:
+            group_label = QLabel(group_name)
+            group_label.setObjectName("NavSection")
+            side.addWidget(group_label)
+            for page_name, page_type in destinations:
+                page = page_type()
+                self.page_names.append(page_name)
+                self.pages.append(page)
+                self.stack.addWidget(page)
+
+                button = QPushButton(page_name)
+                button.setObjectName("NavButton")
+                button.setCheckable(True)
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.clicked.connect(
+                    lambda checked=False, page_index=len(self.nav_buttons):
+                    self.navigate(page_index)
+                )
+                self.nav_buttons.append(button)
+                side.addWidget(button)
 
         side.addStretch(1)
-        footer = QLabel("LOCAL-FIRST WORKSPACE\nAI_TRAINER · 2.0 PREVIEW")
+        footer = QLabel("LOCAL-FIRST\nAI_TRAINER 2.0")
         footer.setObjectName("Muted")
         side.addWidget(footer)
 
@@ -101,24 +101,26 @@ class MainWindow(QMainWindow):
         topbar = QFrame()
         topbar.setObjectName("TopBar")
         topbar_layout = QHBoxLayout(topbar)
-        topbar_layout.setContentsMargins(26, 14, 26, 14)
+        topbar_layout.setContentsMargins(28, 14, 28, 14)
         self.section_label = QLabel("Overview")
         self.section_label.setObjectName("TopBarTitle")
         topbar_layout.addWidget(self.section_label)
         topbar_layout.addStretch(1)
-        build_tag = QLabel("2.0 · DEVELOPMENT PREVIEW")
+        build_tag = QLabel("2.0 · DEVELOPMENT")
         build_tag.setObjectName("BuildTag")
         topbar_layout.addWidget(build_tag)
 
         content_layout.addWidget(topbar)
         content_layout.addWidget(self.stack, 1)
-        row.addWidget(sidebar)
-        row.addWidget(content, 1)
+        body_row.addWidget(sidebar)
+        body_row.addWidget(content, 1)
         outer.addWidget(body, 1)
         self.setCentralWidget(shell)
 
         status = QStatusBar()
-        status.showMessage("Local workspace ready · Training and network actions require explicit approval")
+        status.showMessage(
+            "Workspace local · Las operaciones de entrenamiento y red requieren autorización explícita"
+        )
         self.setStatusBar(status)
         self.navigate(0)
 
