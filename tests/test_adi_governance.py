@@ -50,8 +50,8 @@ def test_level_3_admits_only_when_every_gate_passes(tmp_path):
     )
     adi = AutonomousDataIntelligence(policy, audit_path=tmp_path / "audit.jsonl")
     assert adi.evaluate(candidate()).state is CandidateState.ADMITTED
-    assert adi.evaluate(candidate(candidate_id="no-license", license_id=None)).state is CandidateState.NEEDS_REVIEW
-    assert adi.evaluate(candidate(candidate_id="no-source", source_kind="web")).state is CandidateState.REJECTED
+    assert adi.evaluate(candidate(candidate_id="no-license", license_id=None, dataset_sha256="b" * 64)).state is CandidateState.NEEDS_REVIEW
+    assert adi.evaluate(candidate(candidate_id="no-source", source_kind="web", dataset_sha256="c" * 64)).state is CandidateState.REJECTED
 
 
 @pytest.mark.parametrize("changes, expected", [
@@ -165,7 +165,7 @@ def test_transition_readiness_enforces_configured_error_rate_thresholds(tmp_path
 
 def test_local_intake_does_not_assume_provenance_is_verified(tmp_path):
     source = tmp_path / "sample.csv"
-    source.write_text("feature,target\\n1,yes\\n2,no\\n", encoding="utf-8")
+    source.write_text("feature,target\n1,yes\n2,no\n", encoding="utf-8")
     adi = AutonomousDataIntelligence(
         ADIPolicy(allowed_licenses=("CC-BY-4.0",)),
         audit_path=tmp_path / "audit.jsonl",
