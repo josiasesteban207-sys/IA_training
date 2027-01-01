@@ -15,6 +15,27 @@ The initial operating mode is **Level 2: supervised automation**. The architectu
 5. Produce a deterministic review package with source references, hashes, transformations, warnings and policy decisions.
 6. Hand approved datasets to the Training Manager. ADI never starts training by itself.
 
+## Implemented first slice
+
+The initial code lives in `core/data_intelligence/adi.py` and is intentionally a governance core, not yet the complete autonomous acquisition platform.
+
+Implemented:
+- Level 2 is the default policy.
+- Local candidate preflight delegates to the existing read-only `DataIntakeService`.
+- Candidate evaluation applies source, format, file-count, size, duplicate, license, provenance, structural-quality and relevance gates.
+- Level 2 requires an explicit approval tied to the candidate's SHA-256.
+- Candidate decisions are persisted atomically in a local state file.
+- Audit events are append-only JSONL records linked by SHA-256 hashes; appends reject a corrupted chain.
+- Quarantine decisions are persisted and audited.
+- A transition-readiness report exposes evidence checks without automatically enabling Level 3.
+
+Current limits:
+- Only local intake is implemented as an ADI source adapter. Web acquisition is not wired into ADI.
+- Structural preflight is not semantic dataset validation. Relevance evidence and task-specific label quality still need to be supplied or implemented by engine-specific analyzers.
+- License verification and provenance verification are explicit evidence inputs, not legal determinations made by ADI.
+- The current state store is local JSON and the audit log is local JSONL; multi-process locking and remote/shared storage are not implemented.
+- Level 3 policy evaluation exists for isolated tests, but production activation is not enabled by a readiness report. It requires a separately reviewed policy configuration and deployment gate.
+
 ## Autonomy levels
 
 ### Level 2 (initial)
