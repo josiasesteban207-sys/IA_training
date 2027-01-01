@@ -138,6 +138,8 @@ def test_ml_engine_trains_bounded_mlp_classifier(tmp_path):
 
     assert trained.status == "completed"
     assert trained.metadata["estimator"] == "mlp"
+    assert trained.metadata["hidden_layer_sizes"] == [8, 4]
+    assert trained.metadata["max_parameters"] == 2_000
     assert (artifacts / "ml-smoke-001.joblib").is_file()
 
 
