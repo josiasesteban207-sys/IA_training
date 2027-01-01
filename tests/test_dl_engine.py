@@ -50,6 +50,8 @@ def test_dl_engine_trains_cpu_and_saves_checkpoint(tmp_path):
     assert result.status == "completed"
     assert set(result.metrics) == {"val_loss", "accuracy", "f1_macro"}
     assert result.metadata["framework"] == "pytorch"
+    assert result.metadata["architecture"] == "baseline_cnn_v1"
+    assert result.metadata["parameter_count"] > 0
     assert result.metadata["device"] == "cpu"
     assert result.metadata["resource_telemetry"]["sample_count"] >= 2
     assert result.metadata["resource_analysis"]["automated_changes"] is False
@@ -220,4 +222,40 @@ def test_dl_engine_requires_neural_field_opt_in_for_activation_capture(tmp_path)
         neural_field_capture_activations=True,
     )
     with pytest.raises(ValueError, match="requiere neural_field_enabled"):
+        PyTorchDLEngine().validate(request)
+
+
+
+def test_dl_engine_trains_configurable_compact_cnn_v2(tmp_path):
+    dataset = _dataset(tmp_path / "images")
+    registry = TrainingEngineRegistry()
+    registry.register(PyTorchDLEngine())
+
+    result = registry.run(_request(
+        dataset,
+        tmp_path / "compact-models",
+        architecture="compact_cnn_v2",
+        architecture_channels=[16, 32],
+        architecture_batch_norm=True,
+        architecture_dropout=0.1,
+    ))
+
+    assert result.status == "completed"
+    assert result.metadata["architecture"] == "compact_cnn_v2"
+    assert result.metadata["architecture_config"]["channels"] == [16, 32]
+    assert result.metadata["architecture_config"]["batch_norm"] is True
+    assert result.metadata["parameter_count"] > 0
+
+
+def test_dl_engine_rejects_cnn_depth_incompatible_with_image_size(tmp_path):
+    dataset = _dataset(tmp_path / "images")
+    request = _request(
+        dataset,
+        tmp_path / "models",
+        image_size=16,
+        architecture="compact_cnn_v2",
+        architecture_channels=[16, 32, 64, 128, 256],
+    )
+
+    with pytest.raises(ValueError, match="demasiado pequeño"):
         PyTorchDLEngine().validate(request)
