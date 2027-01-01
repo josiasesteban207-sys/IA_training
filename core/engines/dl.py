@@ -220,6 +220,15 @@ class PyTorchDLEngine:
                 "Usa otro experiment_id o autoriza overwrite_artifact."
             )
 
+        image_size_config = config.get("image_size", 64)
+        if (
+            architecture_config["name"] == "compact_cnn_v2"
+            and image_size_config < 2 ** len(architecture_config["channels"])
+        ):
+            raise ValueError(
+                "image_size es demasiado pequeño para la profundidad de compact_cnn_v2."
+            )
+
         for name, default, minimum, maximum in (
             ("epochs", 5, 1, 500),
             ("batch_size", 16, 1, 512),
