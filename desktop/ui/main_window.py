@@ -49,9 +49,9 @@ class MainWindow(QMainWindow):
 
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(272)
+        sidebar.setFixedWidth(248)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(18, 24, 18, 18)
+        side.setContentsMargins(16, 22, 16, 16)
         side.setSpacing(4)
 
         brand = QLabel("AI_TRAINER")
@@ -60,7 +60,7 @@ class MainWindow(QMainWindow):
         eyebrow.setObjectName("Eyebrow")
         side.addWidget(brand)
         side.addWidget(eyebrow)
-        side.addSpacing(18)
+        side.addSpacing(16)
 
         self.stack = QStackedWidget()
         self.page_names: list[str] = []
@@ -101,7 +101,7 @@ class MainWindow(QMainWindow):
         topbar = QFrame()
         topbar.setObjectName("TopBar")
         topbar_layout = QHBoxLayout(topbar)
-        topbar_layout.setContentsMargins(30, 16, 30, 16)
+        topbar_layout.setContentsMargins(26, 14, 26, 14)
         self.section_label = QLabel("Overview")
         self.section_label.setObjectName("TopBarTitle")
         topbar_layout.addWidget(self.section_label)
