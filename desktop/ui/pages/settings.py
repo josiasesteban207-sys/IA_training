@@ -2,6 +2,7 @@
 import platform
 from pathlib import Path
 
+from desktop.ui.components import create_page_layout
 from PySide6.QtWidgets import QLabel, QPushButton, QTextEdit, QVBoxLayout, QWidget
 from core.hardware_profiler import HardwareProfiler
 
@@ -9,8 +10,7 @@ from core.hardware_profiler import HardwareProfiler
 class SettingsPage(QWidget):
     def __init__(self):
         super().__init__()
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 26, 28, 28)
+        root = create_page_layout(self)
         title = QLabel("Settings & Hardware")
         title.setObjectName("PageTitle")
         subtitle = QLabel("Diagnóstico local de hardware y capacidades. Lectura solamente.")
