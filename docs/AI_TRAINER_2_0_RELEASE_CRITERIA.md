@@ -15,7 +15,7 @@ The common engine registry deliberately keeps framework-specific validation and 
 
 ## Data intake policy
 
-A dataset must be profiled and validated before it is assigned to an engine. The accepted format is determined by the selected engine, not by the file extension alone:
+A dataset must be profiled and validated before it is assigned to an engine. `DataIntakeService` provides a read-only local preflight for CSV, JSON, JSONL, UTF-8 text, common image formats, and ONNX artifacts. It records relative paths, sizes, SHA-256 hashes, rejected files, and candidate engine families. It does not extract archives, execute files, upload content, or start training. The accepted format is determined by the selected engine, not by the file extension alone:
 
 | Family | Current supported input | Important boundary |
 | --- | --- | --- |
@@ -23,6 +23,8 @@ A dataset must be profiled and validated before it is assigned to an engine. The
 | DL | ImageFolder-style class directories | A folder of mixed files is not automatically a labeled training set. |
 | LLM | Engine-specific local SFT dataset format | Tokenizer/model compatibility and assistant-token masks are validated. |
 | ONNX | Existing `.onnx` model for inspection/export validation | Not a training dataset or trainable engine. |
+
+A file-intake match is only a candidate: ML must still validate numeric features and a target column, DL must validate its class folders and sample counts, and LLM must validate the conversational JSONL schema and tokenizer chat template. An ONNX extension is only recognized here; use Model Studio's ONNX checker/adapter for model inspection.
 
 Importing a file does not make it safe or suitable for training. Keep source files read-only, record their origin and SHA-256, reject unsupported/corrupt content, and write processed data and artifacts to a separate destination. Archives and executable files must never be extracted or executed implicitly.
 
