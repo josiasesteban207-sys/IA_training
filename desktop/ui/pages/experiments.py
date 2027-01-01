@@ -1,5 +1,5 @@
 """Experiment history backed by the existing JSONL ExperimentTracker."""
-from desktop.ui.components import create_page_layout
+from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import QLabel, QPushButton, QTextEdit, QVBoxLayout, QWidget
 from core.experiment_tracker import ExperimentTracker
 
@@ -12,8 +12,7 @@ class ExperimentsPage(QWidget):
         title.setObjectName("PageTitle")
         subtitle = QLabel("Historial local de ejecuciones, métricas, parámetros y artefactos.")
         subtitle.setObjectName("Muted")
-        root.addWidget(title)
-        root.addWidget(subtitle)
+        add_page_header_widgets(root, "EXPERIMENT TRACKING", title, subtitle)
         self.refresh_button = QPushButton("Actualizar historial")
         self.output = QTextEdit()
         self.output.setReadOnly(True)
