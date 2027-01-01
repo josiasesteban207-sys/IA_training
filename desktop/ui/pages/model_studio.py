@@ -1,6 +1,7 @@
 """ONNX model inspection and supervised architecture recommendations."""
 from pathlib import Path
 
+from desktop.ui.components import create_page_layout
 from PySide6.QtWidgets import (
     QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
     QMessageBox, QPushButton, QSpinBox, QTextEdit, QVBoxLayout, QWidget,
@@ -17,8 +18,7 @@ class ModelStudioPage(QWidget):
         self.snapshot = None
         self.model_path: Path | None = None
         self.last_recommendation = None
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 26, 28, 28)
+        root = create_page_layout(self)
         title = QLabel("Model Studio")
         title.setObjectName("PageTitle")
         subtitle = QLabel(
