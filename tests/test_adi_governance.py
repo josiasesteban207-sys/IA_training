@@ -46,6 +46,7 @@ def test_approval_rejects_unknown_candidate_and_blank_reviewer(tmp_path):
 def test_level_3_admits_only_when_every_gate_passes(tmp_path):
     policy = ADIPolicy(
         autonomy_level=AutonomyLevel.CONTROLLED, allowed_licenses=("CC-BY-4.0",),
+        level_3_activation_approved=True,
     )
     adi = AutonomousDataIntelligence(policy, audit_path=tmp_path / "audit.jsonl")
     assert adi.evaluate(candidate()).state is CandidateState.ADMITTED
@@ -140,3 +141,8 @@ def test_duplicate_dataset_fingerprint_is_detected_automatically(tmp_path):
     decision = adi.evaluate(duplicate)
     assert decision.state is CandidateState.REJECTED
     assert "duplicate_dataset" in decision.reasons
+
+
+def test_level_3_cannot_be_enabled_without_explicit_activation_approval():
+    with pytest.raises(ValueError, match="aprobación explícita"):
+        ADIPolicy(autonomy_level=AutonomyLevel.CONTROLLED, allowed_licenses=("CC-BY-4.0",))
