@@ -99,3 +99,36 @@ def test_evaluation_records_candidate_and_policy_version(tmp_path):
     result = adi.evaluate(candidate())
     assert result.policy_version == "2.1"
     assert adi.audit.verify()
+
+def test_approval_rejects_dataset_hash_mismatch(tmp_path):
+    adi = AutonomousDataIntelligence(ADIPolicy(allowed_licenses=("CC-BY-4.0",)), audit_path=tmp_path / "audit.jsonl", state_path=tmp_path / "state.json")
+    adi.evaluate(candidate())
+    with pytest.raises(ValueError, match="hash del dataset cambió"):
+        adi.approve("candidate-1", reviewer="reviewer", expected_dataset_sha256="b" * 64)
+
+
+def test_candidate_decisions_survive_restart(tmp_path):
+    policy = ADIPolicy(allowed_licenses=("CC-BY-4.0",))
+    audit_path = tmp_path / "audit.jsonl"
+    state_path = tmp_path / "state.json"
+    first = AutonomousDataIntelligence(policy, audit_path=audit_path, state_path=state_path)
+    first.evaluate(candidate())
+    restored = AutonomousDataIntelligence(policy, audit_path=audit_path, state_path=state_path)
+    decision = restored.get_decision("candidate-1")
+    assert decision is not None
+    assert decision.state is CandidateState.ACCEPTED_FOR_REVIEW
+    approved = restored.approve("candidate-1", reviewer="reviewer", expected_dataset_sha256="a" * 64)
+    assert approved.state is CandidateState.ADMITTED
+
+
+def test_quarantine_is_audited_and_persisted(tmp_path):
+    policy = ADIPolicy(allowed_licenses=("CC-BY-4.0",))
+    audit_path = tmp_path / "audit.jsonl"
+    state_path = tmp_path / "state.json"
+    adi = AutonomousDataIntelligence(policy, audit_path=audit_path, state_path=state_path)
+    adi.evaluate(candidate())
+    result = adi.quarantine("candidate-1", reviewer="reviewer", reason="manual review failed")
+    assert result.state is CandidateState.REJECTED
+    restored = AutonomousDataIntelligence(policy, audit_path=audit_path, state_path=state_path)
+    assert restored.get_decision("candidate-1").state is CandidateState.REJECTED
+    assert restored.audit.verify()
