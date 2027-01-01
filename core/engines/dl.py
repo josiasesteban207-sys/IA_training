@@ -220,15 +220,6 @@ class PyTorchDLEngine:
                 "Usa otro experiment_id o autoriza overwrite_artifact."
             )
 
-        image_size_config = config.get("image_size", 64)
-        if (
-            architecture_config["name"] == "compact_cnn_v2"
-            and image_size_config < 2 ** len(architecture_config["channels"])
-        ):
-            raise ValueError(
-                "image_size es demasiado pequeño para la profundidad de compact_cnn_v2."
-            )
-
         for name, default, minimum, maximum in (
             ("epochs", 5, 1, 500),
             ("batch_size", 16, 1, 512),
@@ -240,6 +231,15 @@ class PyTorchDLEngine:
                 raise TypeError(f"{name} debe ser entero.")
             if not minimum <= value <= maximum:
                 raise ValueError(f"{name} debe estar entre {minimum} y {maximum}.")
+
+        image_size_config = config.get("image_size", 64)
+        if (
+            architecture_config["name"] == "compact_cnn_v2"
+            and image_size_config < 2 ** len(architecture_config["channels"])
+        ):
+            raise ValueError(
+                "image_size es demasiado pequeño para la profundidad de compact_cnn_v2."
+            )
 
         learning_rate = config.get("learning_rate", 0.001)
         if isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float)):
