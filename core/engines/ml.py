@@ -20,8 +20,25 @@ class SklearnMLEngine:
 
     family = "ml"
 
-    _CLASSIFIERS = {"logistic_regression", "random_forest"}
-    _REGRESSORS = {"ridge", "random_forest"}
+    _CLASSIFIERS = {"logistic_regression", "random_forest", "mlp"}
+    _REGRESSORS = {"ridge", "random_forest", "mlp"}
+
+    @staticmethod
+    def _hidden_layers(value: Any) -> tuple[int, ...]:
+        if isinstance(value, int) and not isinstance(value, bool):
+            values = (value,)
+        elif isinstance(value, (list, tuple)):
+            values = tuple(value)
+        else:
+            raise ValueError("hidden_layer_sizes debe ser un entero o una lista/tupla de enteros.")
+        if not values or len(values) > 8:
+            raise ValueError("hidden_layer_sizes debe contener entre 1 y 8 capas.")
+        if any(
+            isinstance(width, bool) or not isinstance(width, int) or not 1 <= width <= 4096
+            for width in values
+        ):
+            raise ValueError("Cada capa oculta debe tener entre 1 y 4096 unidades.")
+        return values
 
     def validate(self, request: TrainingRequest) -> None:
         config = request.config
@@ -69,7 +86,32 @@ class SklearnMLEngine:
                 "Usa otro experiment_id o autoriza overwrite_artifact."
             )
 
-        self._load_csv(Path(dataset_path).expanduser(), target_column, task)
+        x, y, feature_columns = self._load_csv(
+            Path(dataset_path).expanduser(), target_column, task
+        )
+        if estimator == "mlp":
+            from core.planning.architecture_recommender import estimate_dense_parameters
+
+            hidden_layers = self._hidden_layers(config.get("hidden_layer_sizes", (64, 32)))
+            output_units = len(set(y.tolist())) if task == "classification" else 1
+            parameter_count = estimate_dense_parameters(
+                len(feature_columns), hidden_layers, output_units
+            )
+            max_parameters = config.get("max_parameters", 2_000_000)
+            if (
+                isinstance(max_parameters, bool)
+                or not isinstance(max_parameters, int)
+                or max_parameters < 1
+            ):
+                raise ValueError("max_parameters debe ser un entero positivo.")
+            if parameter_count > max_parameters:
+                raise ValueError(
+                    f"La arquitectura MLP requiere {parameter_count:,} parámetros y supera "
+                    f"el límite configurado de {max_parameters:,}."
+                )
+            max_iter = config.get("max_iter", 300)
+            if isinstance(max_iter, bool) or not isinstance(max_iter, int) or max_iter < 1:
+                raise ValueError("max_iter debe ser un entero positivo.")
 
     @staticmethod
     def _load_csv(path: Path, target_column: str, task: str):
@@ -174,6 +216,15 @@ class SklearnMLEngine:
                 random_state=random_state,
             )
             scale = True
+        elif task == "classification" and estimator_name == "mlp":
+            from sklearn.neural_network import MLPClassifier
+            estimator = MLPClassifier(
+                hidden_layer_sizes=self._hidden_layers(config.get("hidden_layer_sizes", (64, 32))),
+                max_iter=int(config.get("max_iter", 300)),
+                random_state=random_state,
+                early_stopping=bool(config.get("early_stopping", True)),
+            )
+            scale = True
         elif task == "classification":
             from sklearn.ensemble import RandomForestClassifier
             estimator = RandomForestClassifier(
@@ -185,6 +236,15 @@ class SklearnMLEngine:
         elif estimator_name == "ridge":
             from sklearn.linear_model import Ridge
             estimator = Ridge(alpha=float(config.get("alpha", 1.0)))
+            scale = True
+        elif estimator_name == "mlp":
+            from sklearn.neural_network import MLPRegressor
+            estimator = MLPRegressor(
+                hidden_layer_sizes=self._hidden_layers(config.get("hidden_layer_sizes", (64, 32))),
+                max_iter=int(config.get("max_iter", 300)),
+                random_state=random_state,
+                early_stopping=bool(config.get("early_stopping", True)),
+            )
             scale = True
         else:
             from sklearn.ensemble import RandomForestRegressor
