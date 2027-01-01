@@ -41,6 +41,7 @@ class ADIPolicy:
     maximum_bytes: int = 8 * 1024 * 1024 * 1024
     require_verified_provenance: bool = True
     require_verified_license: bool = True
+    level_3_activation_approved: bool = False
 
     def __post_init__(self) -> None:
         if not self.version.strip():
@@ -53,6 +54,10 @@ class ADIPolicy:
                 raise ValueError(f"{name} debe ser un entero positivo.")
         if not isinstance(self.autonomy_level, AutonomyLevel):
             raise ValueError("autonomy_level debe ser AutonomyLevel.")
+        if not isinstance(self.level_3_activation_approved, bool):
+            raise ValueError("level_3_activation_approved debe ser booleano.")
+        if self.autonomy_level is AutonomyLevel.CONTROLLED and not self.level_3_activation_approved:
+            raise ValueError("Nivel 3 requiere aprobación explícita de activación tras revisar la preparación.")
 
 
 @dataclass(frozen=True)
