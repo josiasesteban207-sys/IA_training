@@ -1,5 +1,5 @@
 """Read-only dataset profiling and safe single-file intake UI."""
-from desktop.ui.components import create_page_layout
+from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import (
     QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
     QTextEdit, QVBoxLayout, QWidget,
@@ -23,8 +23,7 @@ class DatasetsPage(QWidget):
         )
         subtitle.setObjectName("Muted")
         subtitle.setWordWrap(True)
-        root.addWidget(title)
-        root.addWidget(subtitle)
+        add_page_header_widgets(root, "DATA MANAGEMENT", title, subtitle)
         panel = QFrame()
         panel.setObjectName("Panel")
         layout = QVBoxLayout(panel)
