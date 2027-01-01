@@ -40,6 +40,7 @@ class TrainingCenterPage(QWidget):
         super().__init__()
         self.dataset_path = None
         self.worker = None
+        self._architecture_recommendation_valid = False
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 26, 28, 28)
         title = QLabel("Training Center")
@@ -139,6 +140,7 @@ class TrainingCenterPage(QWidget):
             or self.estimator.currentText() != "mlp"
             or not self.auto_architecture.isChecked()
         ):
+            self._architecture_recommendation_valid = False
             return
         target = self.target_column.currentText().strip()
         if not target:
@@ -176,7 +178,9 @@ class TrainingCenterPage(QWidget):
                 f"{recommendation.estimated_parameters:,} parámetros estimados · "
                 f"confianza heurística {recommendation.confidence}."
             )
+            self._architecture_recommendation_valid = True
         except (OSError, UnicodeError, csv.Error, ValueError) as error:
+            self._architecture_recommendation_valid = False
             self.architecture_status.setText(f"No se pudo recomendar automáticamente: {error}")
 
     def choose_dataset(self):
@@ -230,6 +234,12 @@ class TrainingCenterPage(QWidget):
         if estimator_name == "mlp":
             if self.auto_architecture.isChecked():
                 self._recommend_mlp_architecture()
+                if not self._architecture_recommendation_valid:
+                    QMessageBox.warning(
+                        self, "Arquitectura no disponible",
+                        "No se pudo generar una propuesta válida. Revisa el dataset o configura las capas manualmente.",
+                    )
+                    return
             try:
                 config["hidden_layer_sizes"] = self._selected_hidden_layers()
             except ValueError as error:
