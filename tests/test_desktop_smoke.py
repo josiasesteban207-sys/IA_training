@@ -78,3 +78,21 @@ def test_navigation_rejects_invalid_page_index(qt_app):
         window.close()
         window.deleteLater()
         qt_app.processEvents()
+
+
+
+def test_model_studio_advisor_generates_a_bounded_proposal(qt_app):
+    from desktop.ui.pages.model_studio import ModelStudioPage
+
+    page = ModelStudioPage()
+    try:
+        page.recommend_architecture()
+        assert page.last_recommendation is not None
+        assert page.advisor_status.text() == "PROPUESTA LISTA"
+        assert page.export_proposal_button.isEnabled()
+        assert page.metric_architecture.value_label.text() == "tabular_mlp"
+        assert page.metric_parameters.value_label.text().replace(",", "").isdigit()
+    finally:
+        page.close()
+        page.deleteLater()
+        qt_app.processEvents()
