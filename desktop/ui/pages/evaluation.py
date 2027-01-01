@@ -4,7 +4,7 @@ from pathlib import Path
 
 from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFormLayout, QFrame, QLabel, QMessageBox,
+    QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QTextEdit, QVBoxLayout, QWidget,
 )
 
