@@ -143,7 +143,29 @@ def test_dataset_page_profiles_without_modifying_files(qt_app, tmp_path):
         output = page.output.toPlainText()
         assert "Archivos: 1" in output
         assert "Válidos: 1" in output
+        assert "Preflight de ingesta: structured_json" in output
         assert (tmp_path / "sample.json").read_text(encoding="utf-8") == '{"ok": true}'
+    finally:
+        page.close()
+        page.deleteLater()
+        qt_app.processEvents()
+
+
+def test_dataset_folder_preflight_detects_imagefolder_for_dl(qt_app, tmp_path):
+    from PIL import Image
+
+    for class_name in ("apples", "oranges"):
+        class_dir = tmp_path / class_name
+        class_dir.mkdir()
+        for index in range(2):
+            Image.new("RGB", (8, 8)).save(class_dir / f"{index}.png")
+    page = DatasetsPage()
+    try:
+        page.dataset_path = str(tmp_path)
+        page.profile_dataset()
+        output = page.output.toPlainText()
+        assert "Preflight de ingesta: image_folder" in output
+        assert "Familias candidatas: dl" in output
     finally:
         page.close()
         page.deleteLater()
