@@ -77,6 +77,8 @@ class ModelStudioPage(QWidget):
         self.task_input = QComboBox()
         self.task_input.addItem("Clasificación", "classification")
         self.task_input.addItem("Regresión", "regression")
+        self.task_input.setObjectName("AdvisorInput")
+        self.task_input.setMinimumHeight(40)
         self.parameter_budget = self._number_input(100, 100_000_000, 2_000_000)
 
         fields.addWidget(self._field("MUESTRAS", "Filas disponibles en el dataset", self.samples_input), 0, 0)
