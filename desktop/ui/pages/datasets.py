@@ -1,4 +1,5 @@
 """Read-only dataset profiling and safe single-file intake UI."""
+from desktop.ui.components import create_page_layout
 from PySide6.QtWidgets import (
     QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
     QTextEdit, QVBoxLayout, QWidget,
@@ -13,8 +14,7 @@ class DatasetsPage(QWidget):
         super().__init__()
         self.dataset_path = None
         self.intake_path = None
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 26, 28, 28)
+        root = create_page_layout(self)
         title = QLabel("Dataset Manager")
         title.setObjectName("PageTitle")
         subtitle = QLabel(
