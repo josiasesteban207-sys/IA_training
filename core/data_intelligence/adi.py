@@ -244,7 +244,7 @@ class AutonomousDataIntelligence:
         *,
         license_id: str | None,
         license_verified: bool,
-        provenance_verified: bool = True,
+        provenance_verified: bool = False,
         quality_score: float | None = None,
         relevance_score: float = 0.0,
         quality_verified: bool | None = None,
