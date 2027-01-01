@@ -72,6 +72,21 @@ class ADICandidate:
     quality_verified: bool
     duplicate: bool = False
 
+    def __post_init__(self) -> None:
+        if not self.candidate_id or not self.source_kind or not self.source_reference:
+            raise ValueError("Identidad y referencia del candidato son obligatorias.")
+        if len(self.dataset_sha256) != 64 or any(char not in "0123456789abcdef" for char in self.dataset_sha256):
+            raise ValueError("dataset_sha256 debe ser un SHA-256 hexadecimal.")
+        for name, value in (("file_count", self.file_count), ("total_bytes", self.total_bytes)):
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"{name} debe ser un entero no negativo.")
+        for name, value in (("quality_score", self.quality_score), ("relevance_score", self.relevance_score)):
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+                raise ValueError(f"{name} debe estar entre 0 y 1.")
+        for name, value in (("license_verified", self.license_verified), ("provenance_verified", self.provenance_verified), ("quality_verified", self.quality_verified), ("duplicate", self.duplicate)):
+            if not isinstance(value, bool):
+                raise ValueError(f"{name} debe ser booleano.")
+
 
 @dataclass(frozen=True)
 class AdmissionDecision:
@@ -99,6 +114,8 @@ class ADIAuditLog:
 
     def append(self, event: dict[str, Any]) -> str:
         with self._lock:
+            if not self.verify():
+                raise ValueError("El registro de auditoría ADI no supera la verificación de integridad.")
             previous = "0" * 64
             if self.path.exists():
                 with self.path.open("r", encoding="utf-8") as stream:
@@ -299,6 +316,8 @@ class AutonomousDataIntelligence:
     def approve(self, candidate_id: str, *, reviewer: str, expected_dataset_sha256: str) -> AdmissionDecision:
         if not reviewer.strip():
             raise ValueError("Se requiere un identificador de revisor.")
+        if len(expected_dataset_sha256) != 64 or any(char not in "0123456789abcdef" for char in expected_dataset_sha256):
+            raise ValueError("expected_dataset_sha256 debe ser un SHA-256 hexadecimal.")
         with self._lock:
             current = self._decisions.get(candidate_id)
             if current is None:
@@ -352,7 +371,11 @@ class AutonomousDataIntelligence:
     def transition_readiness(self, reviewed_samples: int, *, false_accept_rate: float | None, false_reject_rate: float | None, dry_run_passed: bool, rollback_tests_passed: bool, audit_verified: bool | None = None) -> dict[str, Any]:
         if isinstance(reviewed_samples, bool) or not isinstance(reviewed_samples, int) or reviewed_samples < 0:
             raise ValueError("reviewed_samples debe ser un entero no negativo.")
-        metrics_ok = all(value is not None and 0 <= value <= 1 for value in (false_accept_rate, false_reject_rate))
+        metrics_ok = all(
+            value is not None and not isinstance(value, bool) and isinstance(value, (int, float))
+            and 0 <= value <= 1
+            for value in (false_accept_rate, false_reject_rate)
+        )
         audit_ok = self.audit.verify() if audit_verified is None else bool(audit_verified) and self.audit.verify()
         ready = reviewed_samples >= 100 and metrics_ok and dry_run_passed and rollback_tests_passed and audit_ok
         return {
