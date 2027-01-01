@@ -116,3 +116,89 @@ def test_ml_engine_supports_regression_metrics(tmp_path):
     assert set(result.metrics) == {"mae", "rmse", "r2"}
     assert result.metrics["rmse"] >= 0
     assert result.artifacts[0].endswith("regression-smoke-001.joblib")
+
+
+def test_ml_engine_trains_bounded_mlp_classifier(tmp_path):
+    dataset = tmp_path / "mlp-classification.csv"
+    artifacts = tmp_path / "mlp-models"
+    _write_classification_csv(dataset)
+    request = _request(
+        dataset,
+        artifacts,
+        estimator="mlp",
+        hidden_layer_sizes=(8, 4),
+        max_iter=120,
+        early_stopping=False,
+        max_parameters=2_000,
+    )
+
+    result = TrainingEngineRegistry()
+    result.register(SklearnMLEngine())
+    trained = result.run(request)
+
+    assert trained.status == "completed"
+    assert trained.metadata["estimator"] == "mlp"
+    assert (artifacts / "ml-smoke-001.joblib").is_file()
+
+
+def test_ml_engine_rejects_mlp_architecture_over_parameter_budget(tmp_path):
+    dataset = tmp_path / "mlp-budget.csv"
+    _write_classification_csv(dataset)
+    request = _request(
+        dataset,
+        tmp_path / "models",
+        estimator="mlp",
+        hidden_layer_sizes=(256, 128),
+        max_parameters=100,
+    )
+
+    with pytest.raises(ValueError, match="supera"):
+        SklearnMLEngine().validate(request)
+
+
+def test_ml_engine_rejects_invalid_mlp_hidden_layers(tmp_path):
+    dataset = tmp_path / "mlp-invalid.csv"
+    _write_classification_csv(dataset)
+    request = _request(
+        dataset,
+        tmp_path / "models",
+        estimator="mlp",
+        hidden_layer_sizes=(16, True),
+    )
+
+    with pytest.raises(ValueError, match="unidades"):
+        SklearnMLEngine().validate(request)
+
+
+def test_ml_engine_trains_bounded_mlp_regressor(tmp_path):
+    dataset = tmp_path / "mlp-regression.csv"
+    with dataset.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["input", "target"])
+        for index in range(80):
+            writer.writerow([index, 2.0 * index + 1.0])
+
+    request = TrainingRequest(
+        "mlp-regression-smoke",
+        "ml",
+        config={
+            "task": "regression",
+            "estimator": "mlp",
+            "dataset_path": str(dataset),
+            "target_column": "target",
+            "artifact_dir": str(tmp_path / "mlp-regression-models"),
+            "hidden_layer_sizes": (8,),
+            "max_iter": 120,
+            "early_stopping": False,
+            "random_state": 13,
+        },
+        approved=True,
+    )
+    registry = TrainingEngineRegistry()
+    registry.register(SklearnMLEngine())
+
+    result = registry.run(request)
+
+    assert result.status == "completed"
+    assert result.metadata["estimator"] == "mlp"
+    assert set(result.metrics) == {"mae", "rmse", "r2"}
