@@ -294,7 +294,11 @@ class TrainingCenterPage(QWidget):
                 modelo=str(result.metadata.get("estimator", result.model_family)),
                 dataset=str(result.metadata.get("dataset_path", "")),
                 metricas=dict(result.metrics),
-                parametros={"experiment_id": result.experiment_id, "model_family": result.model_family},
+                parametros={
+                    "experiment_id": result.experiment_id,
+                    "model_family": result.model_family,
+                    "training_metadata": dict(result.metadata),
+                },
                 artefactos={"model": result.artifacts[0]} if result.artifacts else {},
                 estado="completado",
             )
