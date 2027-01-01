@@ -146,3 +146,18 @@ def test_duplicate_dataset_fingerprint_is_detected_automatically(tmp_path):
 def test_level_3_cannot_be_enabled_without_explicit_activation_approval():
     with pytest.raises(ValueError, match="aprobación explícita"):
         ADIPolicy(autonomy_level=AutonomyLevel.CONTROLLED, allowed_licenses=("CC-BY-4.0",))
+
+
+def test_transition_readiness_enforces_configured_error_rate_thresholds(tmp_path):
+    adi = AutonomousDataIntelligence(audit_path=tmp_path / "audit.jsonl")
+    result = adi.transition_readiness(
+        100, false_accept_rate=0.02, false_reject_rate=0.05,
+        dry_run_passed=True, rollback_tests_passed=True,
+    )
+    assert result["ready"] is False
+    with pytest.raises(ValueError, match="maximum_false_accept_rate"):
+        adi.transition_readiness(
+            100, false_accept_rate=0.0, false_reject_rate=0.0,
+            dry_run_passed=True, rollback_tests_passed=True,
+            maximum_false_accept_rate=1.5,
+        )
