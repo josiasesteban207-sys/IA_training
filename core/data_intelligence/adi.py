@@ -270,6 +270,14 @@ class AutonomousDataIntelligence:
 
     def evaluate(self, candidate: ADICandidate) -> AdmissionDecision:
         policy = self.policy
+        with self._lock:
+            duplicate_exists = any(
+                item.dataset_sha256 == candidate.dataset_sha256
+                and item.candidate_id != candidate.candidate_id
+                for item in self._candidates.values()
+            )
+        if duplicate_exists and not candidate.duplicate:
+            candidate = replace(candidate, duplicate=True)
         reasons: list[str] = []
         hard_failures: list[str] = []
         review_required: list[str] = []
