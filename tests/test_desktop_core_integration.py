@@ -65,6 +65,7 @@ def test_model_studio_exposes_bounded_architecture_advisor(qt_app):
         assert "Arquitectura: tabular_mlp" in output
         assert "Capas ocultas:" in output
         assert "Parámetros estimados:" in output
+        assert page.export_proposal_button.isEnabled() is True
     finally:
         page.close()
         page.deleteLater()
