@@ -44,7 +44,7 @@ def test_main_window_builds_all_navigation_pages(qt_app):
         assert window.section_label.text() == "Overview"
         footer_labels = [
             label.text() for label in window.findChildren(QLabel)
-            if label.text().startswith("LOCAL-FIRST WORKSPACE")
+            if label.text().startswith("LOCAL-FIRST")
         ]
         assert footer_labels == ["LOCAL-FIRST WORKSPACE\nAI_TRAINER · 2.0 PREVIEW"]
     finally:
