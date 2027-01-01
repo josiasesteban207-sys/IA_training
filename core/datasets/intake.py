@@ -221,9 +221,12 @@ class DataIntakeService:
         elif valid and len(valid) == len(reports) and kinds == {"json"}:
             detected = "structured_json"
             warnings.append("El JSON requiere un adaptador de dataset específico antes de asignarlo a un motor.")
-        elif reports:
+        elif valid:
             detected = "mixed_or_invalid"
             warnings.append("El conjunto mezcla formatos o contiene archivos rechazados; no se asignará automáticamente a un motor.")
+        elif reports:
+            detected = "unknown"
+            warnings.append("No se encontró ningún archivo compatible; los archivos rechazados no se asignarán a un motor.")
 
         if not reports:
             warnings.append("No se encontraron archivos regulares en el origen seleccionado.")
