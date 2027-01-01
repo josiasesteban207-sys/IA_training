@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
-    QMessageBox, QPushButton, QSpinBox, QTextEdit, QVBoxLayout, QWidget,
+    QMessageBox, QPushButton, QScrollArea, QSpinBox, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from desktop.ui.components import add_page_header, create_page_layout
@@ -22,7 +22,16 @@ class ModelStudioPage(QWidget):
         self.model_path: Path | None = None
         self.last_recommendation = None
 
-        root = create_page_layout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        content = QWidget()
+        root = create_page_layout(content)
+        scroll.setWidget(content)
+        outer.addWidget(scroll)
         add_page_header(
             root,
             eyebrow="MODEL DEVELOPMENT",
