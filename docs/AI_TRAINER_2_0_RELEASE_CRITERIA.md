@@ -19,7 +19,7 @@ A dataset must be profiled and validated before it is assigned to an engine. `Da
 
 | Family | Current supported input | Important boundary |
 | --- | --- | --- |
-| ML | Numeric-feature CSV with a target column | Categorical feature encoding and arbitrary documents are not implemented by the current engine. |
+| ML | Numeric-feature CSV with a target column; logistic regression, random forest, ridge, and parameter-bounded MLP estimators | Categorical feature encoding and arbitrary documents are not implemented by the current engine. |
 | DL | ImageFolder-style class directories | A folder of mixed files is not automatically a labeled training set. |
 | LLM | Engine-specific local SFT dataset format | Tokenizer/model compatibility and assistant-token masks are validated. |
 | ONNX | Existing `.onnx` model for inspection/export validation | Not a training dataset or trainable engine. |
@@ -34,7 +34,7 @@ Network access is optional. The existing research adapter uses DuckDuckGo's HTML
 
 ## Architecture recommendations and neural visualization
 
-The new `core.planning.architecture_recommender` module provides a deterministic, parameter-budgeted MLP starting-point heuristic for tabular tasks. It is advisory only: it does not create a model, change the selected engine, or promise best accuracy. The selected architecture must be shown with its assumptions and approved before training.
+The `core.planning.architecture_recommender` module provides a deterministic, parameter-budgeted MLP starting-point heuristic for tabular tasks. Training Center can pass the suggested hidden-layer widths to the scikit-learn MLP classifier/regressor after explicit approval. The recommendation does not promise best accuracy; manual layer widths remain available, and the engine independently enforces the parameter budget.
 
 The Neural Field Visualizer is evidence-based. It may show known topology, stored weights, explicitly captured activations, and recorded training steps. It must not invent neurons, weights, activations, gradients, or training history. A layer width is a model feature/channel count where the adapter can establish that fact, not necessarily a biological-style neuron count.
 
