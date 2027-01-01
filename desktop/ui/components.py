@@ -4,14 +4,14 @@ from __future__ import annotations
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
 
-PAGE_MARGIN = (30, 26, 30, 30)
+PAGE_MARGIN = (28, 24, 28, 26)
 
 
 def create_page_layout(page: QWidget) -> QVBoxLayout:
     """Create the canonical content layout used by every desktop page."""
     layout = QVBoxLayout(page)
     layout.setContentsMargins(*PAGE_MARGIN)
-    layout.setSpacing(18)
+    layout.setSpacing(16)
     return layout
 
 
@@ -48,8 +48,8 @@ def create_panel(title: str | None = None, description: str | None = None):
     panel = QFrame()
     panel.setObjectName("Panel")
     content = QVBoxLayout(panel)
-    content.setContentsMargins(20, 18, 20, 20)
-    content.setSpacing(14)
+    content.setContentsMargins(22, 20, 22, 22)
+    content.setSpacing(16)
 
     if title:
         heading = QLabel(title)
