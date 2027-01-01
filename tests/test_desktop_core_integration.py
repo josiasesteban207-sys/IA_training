@@ -56,6 +56,21 @@ def test_training_page_requires_explicit_approval_and_does_not_autostart(qt_app)
         qt_app.processEvents()
 
 
+def test_model_studio_exposes_bounded_architecture_advisor(qt_app):
+    page = ModelStudioPage()
+    try:
+        assert page.recommendation_output.toPlainText() == ""
+        page.recommend_button.click()
+        output = page.recommendation_output.toPlainText()
+        assert "Arquitectura: tabular_mlp" in output
+        assert "Capas ocultas:" in output
+        assert "Parámetros estimados:" in output
+    finally:
+        page.close()
+        page.deleteLater()
+        qt_app.processEvents()
+
+
 def test_evaluation_page_does_not_run_without_selected_data(qt_app):
     page = EvaluationPage()
     try:
