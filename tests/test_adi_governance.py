@@ -161,3 +161,18 @@ def test_transition_readiness_enforces_configured_error_rate_thresholds(tmp_path
             dry_run_passed=True, rollback_tests_passed=True,
             maximum_false_accept_rate=1.5,
         )
+
+
+def test_local_intake_does_not_assume_provenance_is_verified(tmp_path):
+    source = tmp_path / "sample.csv"
+    source.write_text("feature,target\\n1,yes\\n2,no\\n", encoding="utf-8")
+    adi = AutonomousDataIntelligence(
+        ADIPolicy(allowed_licenses=("CC-BY-4.0",)),
+        audit_path=tmp_path / "audit.jsonl",
+    )
+    item, report, decision = adi.inspect_local(
+        source, license_id="CC-BY-4.0", license_verified=True, relevance_score=0.9,
+    )
+    assert report.detected_format == "tabular_csv"
+    assert item.provenance_verified is False
+    assert decision.state is CandidateState.NEEDS_REVIEW
