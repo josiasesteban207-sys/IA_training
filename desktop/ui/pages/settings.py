@@ -2,7 +2,7 @@
 import platform
 from pathlib import Path
 
-from desktop.ui.components import create_page_layout
+from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import QLabel, QPushButton, QTextEdit, QVBoxLayout, QWidget
 from core.hardware_profiler import HardwareProfiler
 
@@ -15,8 +15,7 @@ class SettingsPage(QWidget):
         title.setObjectName("PageTitle")
         subtitle = QLabel("Diagnóstico local de hardware y capacidades. Lectura solamente.")
         subtitle.setObjectName("Muted")
-        root.addWidget(title)
-        root.addWidget(subtitle)
+        add_page_header_widgets(root, "SYSTEM DIAGNOSTICS", title, subtitle)
         self.refresh_button = QPushButton("Actualizar diagnóstico")
         self.output = QTextEdit()
         self.output.setReadOnly(True)
