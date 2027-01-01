@@ -21,7 +21,9 @@ class NeuralVisualizerPage(QWidget):
         self.path_label.setObjectName("Muted")
         self.path_label.setWordWrap(True)
         self.choose_button = QPushButton("Seleccionar snapshot JSON")
+        self.choose_button.setObjectName("SecondaryAction")
         self.viewer_button = QPushButton("Abrir Neural Field Viewer")
+        self.viewer_button.setObjectName("PrimaryAction")
         self.viewer_button.setEnabled(False)
         self.help_label = QLabel(
             "Al abrir el visor en el navegador, carga el mismo archivo JSON desde el selector del visor. "
