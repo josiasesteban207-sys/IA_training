@@ -1,5 +1,3 @@
-from dataclasses import replace
-
 import pytest
 
 from core.data_intelligence.adi import (
@@ -132,3 +130,13 @@ def test_quarantine_is_audited_and_persisted(tmp_path):
     restored = AutonomousDataIntelligence(policy, audit_path=audit_path, state_path=state_path)
     assert restored.get_decision("candidate-1").state is CandidateState.REJECTED
     assert restored.audit.verify()
+
+
+def test_duplicate_dataset_fingerprint_is_detected_automatically(tmp_path):
+    policy = ADIPolicy(allowed_licenses=("CC-BY-4.0",))
+    adi = AutonomousDataIntelligence(policy, audit_path=tmp_path / "audit.jsonl")
+    assert adi.evaluate(candidate()).state is CandidateState.ACCEPTED_FOR_REVIEW
+    duplicate = candidate(candidate_id="candidate-2")
+    decision = adi.evaluate(duplicate)
+    assert decision.state is CandidateState.REJECTED
+    assert "duplicate_dataset" in decision.reasons
