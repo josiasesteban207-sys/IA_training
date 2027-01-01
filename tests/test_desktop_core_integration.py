@@ -72,6 +72,28 @@ def test_model_studio_exposes_bounded_architecture_advisor(qt_app):
         qt_app.processEvents()
 
 
+def test_training_center_recommends_mlp_layers_from_selected_csv(qt_app, tmp_path):
+    source = tmp_path / "mlp-training.csv"
+    rows = ["feature,label"] + [
+        f"{index},{'positive' if index % 2 else 'negative'}"
+        for index in range(100)
+    ]
+    source.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    page = TrainingCenterPage()
+    try:
+        page.dataset_path = source
+        page.target_column.addItems(["feature", "label"])
+        page.target_column.setCurrentText("label")
+        page.estimator.setCurrentText("mlp")
+        assert page._architecture_recommendation_valid is True
+        assert page.hidden_layers.text()
+        assert "Propuesta:" in page.architecture_status.text()
+    finally:
+        page.close()
+        page.deleteLater()
+        qt_app.processEvents()
+
+
 def test_evaluation_page_does_not_run_without_selected_data(qt_app):
     page = EvaluationPage()
     try:
