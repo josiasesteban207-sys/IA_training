@@ -307,5 +307,14 @@ class SklearnMLEngine:
                 "feature_count": len(feature_columns),
                 "random_state": random_state,
                 "framework": "scikit-learn",
+                **(
+                    {
+                        "hidden_layer_sizes": list(
+                            self._hidden_layers(config.get("hidden_layer_sizes", (64, 32)))
+                        ),
+                        "max_parameters": int(config.get("max_parameters", 2_000_000)),
+                    }
+                    if estimator_name == "mlp" else {}
+                ),
             },
         )
