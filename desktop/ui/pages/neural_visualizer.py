@@ -3,7 +3,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QDesktopServices
-from desktop.ui.components import create_page_layout
+from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import QFileDialog, QLabel, QMessageBox, QPushButton, QVBoxLayout, QWidget
 
 
@@ -29,8 +29,7 @@ class NeuralVisualizerPage(QWidget):
         )
         self.help_label.setObjectName("Muted")
         self.help_label.setWordWrap(True)
-        root.addWidget(title)
-        root.addWidget(subtitle)
+        add_page_header_widgets(root, "MODEL VISUALIZATION", title, subtitle)
         root.addSpacing(14)
         root.addWidget(self.choose_button)
         root.addWidget(self.path_label)
