@@ -1,5 +1,6 @@
 """Dashboard with live read-only CPU and RAM metrics."""
 from PySide6.QtCore import QTimer
+from desktop.ui.components import create_page_layout
 from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QVBoxLayout, QWidget
 from desktop.core.hardware_service import read_hardware_snapshot
 
@@ -14,7 +15,7 @@ class MetricCard(QFrame):
 
 class DashboardPage(QWidget):
     def __init__(self) -> None:
-        super().__init__(); root=QVBoxLayout(self); root.setContentsMargins(28,26,28,28)
+        super().__init__(); root = create_page_layout(self)
         title=QLabel("Research overview"); title.setObjectName("PageTitle")
         subtitle=QLabel("Estado local de la estación. Lectura de recursos sin iniciar entrenamientos."); subtitle.setObjectName("Muted"); subtitle.setWordWrap(True)
         root.addWidget(title); root.addWidget(subtitle); root.addSpacing(20)
