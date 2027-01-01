@@ -65,6 +65,66 @@ QComboBox QAbstractItemView {
     border: 1px solid #2A3D57; padding: 4px;
 }
 QLabel#PanelTitle { color: #EAF2FC; font-size: 11pt; font-weight: 700; }
+QFrame#AdvisorPanel {
+    background: #101D2E; border: 1px solid #2A405B; border-radius: 14px;
+}
+QFrame#ResultPanel {
+    background: #0C1727; border: 1px solid #253A53; border-radius: 11px;
+}
+QFrame#FieldBlock { background: transparent; border: none; }
+QLabel#SectionEyebrow {
+    color: #75B9F2; font-size: 8pt; font-weight: 800; letter-spacing: 1.25px;
+}
+QLabel#SectionTitle { color: #F2F6FC; font-size: 15pt; font-weight: 750; }
+QLabel#FieldLabel {
+    color: #C8D7E9; font-size: 8pt; font-weight: 750; letter-spacing: 0.55px;
+}
+QLabel#FieldHint { color: #7188A4; font-size: 8pt; }
+QLabel#StatusPill {
+    color: #A8D8FF; background: #142C45; border: 1px solid #2B5278;
+    border-radius: 9px; padding: 6px 10px; font-size: 8pt; font-weight: 800;
+}
+QFrame#AdvisorMetric {
+    background: #14263B; border: 1px solid #2B425D; border-radius: 9px;
+}
+QLabel#MetricCaption {
+    color: #829BB8; font-size: 7pt; font-weight: 800; letter-spacing: 0.65px;
+}
+QLabel#AdvisorMetricValue {
+    color: #F0F6FF; font-size: 14pt; font-weight: 800;
+}
+QLabel#AdvisorFootnote {
+    color: #8EA5C0; background: #0D1929; border-left: 3px solid #397EB7;
+    padding: 9px 12px; font-size: 8pt;
+}
+QPushButton#PrimaryAction {
+    background: #24679D; border: 1px solid #3C83BB;
+    border-radius: 8px; padding: 10px 14px; color: #FFFFFF; font-weight: 750;
+}
+QPushButton#PrimaryAction:hover { background: #2D79B5; }
+QPushButton#SecondaryAction {
+    background: #182B41; border: 1px solid #35516F;
+    border-radius: 8px; padding: 10px 14px; color: #C6D9EC; font-weight: 700;
+}
+QPushButton#SecondaryAction:hover { background: #203B58; color: #FFFFFF; }
+QTextEdit#TechnicalOutput {
+    background: #0A1422; border: 1px solid #253B55; border-radius: 8px;
+    color: #BFD0E4; padding: 10px; font-family: "Cascadia Code", "Consolas", monospace;
+    font-size: 9pt;
+}
+QSpinBox#AdvisorInput, QComboBox#AdvisorInput {
+    background: #0B1727; border: 1px solid #304762; border-radius: 7px;
+    color: #F0F5FC; padding: 7px 10px; min-height: 24px;
+}
+QSpinBox#AdvisorInput:focus, QComboBox#AdvisorInput:focus {
+    border: 1px solid #63B6F4; background: #102238;
+}
+QSpinBox#AdvisorInput::up-button, QSpinBox#AdvisorInput::down-button {
+    background: #172B41; border: none; width: 20px;
+}
+QSpinBox#AdvisorInput::up-button:hover, QSpinBox#AdvisorInput::down-button:hover {
+    background: #285477;
+}
 QFrame#MetricCard, QFrame#Panel {
     background: #111F32; border: 1px solid #263B55; border-radius: 12px;
 }
