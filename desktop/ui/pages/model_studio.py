@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 
 from core.model_registry import ModelRegistry
 from core.planning.architecture_recommender import recommend_tabular_mlp
-from core.visualization.neural_field import OnnxModelAdapter
+from core.visualization.neural_field import OnnxModelAdapter, build_mlp_proposal_snapshot
 
 
 class ModelStudioPage(QWidget):
@@ -16,6 +16,7 @@ class ModelStudioPage(QWidget):
         super().__init__()
         self.snapshot = None
         self.model_path: Path | None = None
+        self.last_recommendation = None
         root = QVBoxLayout(self)
         root.setContentsMargins(28, 26, 28, 28)
         title = QLabel("Model Studio")
@@ -51,7 +52,10 @@ class ModelStudioPage(QWidget):
         advisor_form.addRow("Presupuesto máximo de parámetros", self.parameter_budget)
         advisor_layout.addLayout(advisor_form)
         self.recommend_button = QPushButton("Calcular arquitectura recomendada")
+        self.export_proposal_button = QPushButton("Exportar propuesta para Neural Visualizer")
+        self.export_proposal_button.setEnabled(False)
         advisor_layout.addWidget(self.recommend_button)
+        advisor_layout.addWidget(self.export_proposal_button)
         self.recommendation_output = QTextEdit()
         self.recommendation_output.setReadOnly(True)
         self.recommendation_output.setMaximumHeight(150)
@@ -96,6 +100,7 @@ class ModelStudioPage(QWidget):
         root.addWidget(panel, 1)
 
         self.recommend_button.clicked.connect(self.recommend_architecture)
+        self.export_proposal_button.clicked.connect(self.export_proposal_snapshot)
         self.open_button.clicked.connect(self.choose_model)
         self.inspect_button.clicked.connect(self.inspect_model)
         self.export_button.clicked.connect(self.export_snapshot)
@@ -121,6 +126,8 @@ class ModelStudioPage(QWidget):
             QMessageBox.warning(self, "No se pudo recomendar", str(error))
             return
 
+        self.last_recommendation = recommendation
+        self.export_proposal_button.setEnabled(True)
         hidden = " → ".join(str(width) for width in recommendation.hidden_layers) or "sin capas ocultas"
         lines = [
             f"Arquitectura: {recommendation.architecture}",
@@ -135,6 +142,29 @@ class ModelStudioPage(QWidget):
         if recommendation.warnings:
             lines.extend(["", "Advertencias:", *[f"• {item}" for item in recommendation.warnings]])
         self.recommendation_output.setPlainText("\n".join(lines))
+
+    def export_proposal_snapshot(self) -> None:
+        if self.last_recommendation is None:
+            return
+        snapshot = build_mlp_proposal_snapshot(
+            self.features_input.value(), self.last_recommendation
+        )
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Exportar arquitectura propuesta", "mlp_architecture_proposal.json",
+            "JSON (*.json)",
+        )
+        if not filename:
+            return
+        try:
+            Path(filename).write_text(snapshot.to_json(), encoding="utf-8")
+        except OSError as error:
+            QMessageBox.critical(self, "Error al exportar", str(error))
+            return
+        QMessageBox.information(
+            self, "Propuesta exportada",
+            "Snapshot de topología exportado. No contiene pesos entrenados ni activaciones capturadas. "
+            "Cárgalo en Neural Visualizer para inspeccionar la arquitectura propuesta.",
+        )
 
     def choose_model(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(
