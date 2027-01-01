@@ -27,7 +27,7 @@ Implemented:
 - Candidate decisions are persisted atomically in a local state file.
 - Audit events are append-only JSONL records linked by SHA-256 hashes; appends reject a corrupted chain.
 - Quarantine decisions are persisted and audited.
-- A transition-readiness report exposes evidence checks without automatically enabling Level 3. A Level 3 policy also requires the explicit `level_3_activation_approved=True` configuration flag.
+- A transition-readiness report exposes evidence checks without automatically enabling Level 3. Its initial conservative defaults require at least 100 reviewed samples, false-accept rate no higher than 1%, false-reject rate no higher than 10%, a successful dry run, rollback tests and a valid audit chain. These thresholds are configurable and must be justified per task before production use. A Level 3 policy also requires the explicit `level_3_activation_approved=True` configuration flag.
 
 Current limits:
 - Only local intake is implemented as an ADI source adapter. Web acquisition is not wired into ADI.
