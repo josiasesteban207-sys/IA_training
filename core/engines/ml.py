@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import math
 import re
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -263,7 +264,20 @@ class SklearnMLEngine:
             steps.append(("scaler", StandardScaler()))
         steps.append(("estimator", estimator))
         model = Pipeline(steps)
-        model.fit(x_train, y_train)
+        convergence_warnings: list[str] = []
+        if estimator_name == "mlp":
+            from sklearn.exceptions import ConvergenceWarning
+
+            with warnings.catch_warnings(record=True) as captured:
+                warnings.simplefilter("always", ConvergenceWarning)
+                model.fit(x_train, y_train)
+            convergence_warnings = [
+                str(item.message)
+                for item in captured
+                if issubclass(item.category, ConvergenceWarning)
+            ]
+        else:
+            model.fit(x_train, y_train)
         predictions = model.predict(x_test)
 
         if task == "classification":
@@ -292,29 +306,32 @@ class SklearnMLEngine:
             },
             artifact_path,
         )
+        metadata = {
+            "task": task,
+            "estimator": estimator_name,
+            "dataset_path": str(dataset_path.resolve()),
+            "train_rows": int(len(x_train)),
+            "test_rows": int(len(x_test)),
+            "feature_count": len(feature_columns),
+            "random_state": random_state,
+            "framework": "scikit-learn",
+        }
+        if estimator_name == "mlp":
+            metadata.update({
+                "hidden_layer_sizes": list(
+                    self._hidden_layers(config.get("hidden_layer_sizes", (64, 32)))
+                ),
+                "max_parameters": int(config.get("max_parameters", 2_000_000)),
+                "iterations_run": int(estimator.n_iter_),
+                "loss": float(estimator.loss_),
+                "iteration_limit_reached": int(estimator.n_iter_) >= int(config.get("max_iter", 300)),
+                "convergence_warnings": convergence_warnings,
+            })
         return TrainingResult(
             experiment_id=request.experiment_id,
             model_family="ml",
             status="completed",
             metrics=metrics,
             artifacts=(str(artifact_path.resolve()),),
-            metadata={
-                "task": task,
-                "estimator": estimator_name,
-                "dataset_path": str(dataset_path.resolve()),
-                "train_rows": int(len(x_train)),
-                "test_rows": int(len(x_test)),
-                "feature_count": len(feature_columns),
-                "random_state": random_state,
-                "framework": "scikit-learn",
-                **(
-                    {
-                        "hidden_layer_sizes": list(
-                            self._hidden_layers(config.get("hidden_layer_sizes", (64, 32)))
-                        ),
-                        "max_parameters": int(config.get("max_parameters", 2_000_000)),
-                    }
-                    if estimator_name == "mlp" else {}
-                ),
-            },
+            metadata=metadata,
         )
