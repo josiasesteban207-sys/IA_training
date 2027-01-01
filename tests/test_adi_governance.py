@@ -1,0 +1,101 @@
+from dataclasses import replace
+
+import pytest
+
+from core.data_intelligence.adi import (
+    ADICandidate, ADIAuditLog, ADIPolicy, AutonomyLevel,
+    AutonomousDataIntelligence, CandidateState,
+)
+
+
+def candidate(**overrides):
+    values = dict(
+        candidate_id="candidate-1", source_kind="local", source_reference="dataset.csv",
+        detected_format="tabular_csv", dataset_sha256="a" * 64, file_count=1,
+        total_bytes=128, license_id="CC-BY-4.0", license_verified=True,
+        provenance_verified=True, quality_score=0.95, relevance_score=0.90,
+        quality_verified=True, duplicate=False,
+    )
+    values.update(overrides)
+    return ADICandidate(**values)
+
+
+def test_level_2_stages_valid_candidate_for_human_approval(tmp_path):
+    adi = AutonomousDataIntelligence(ADIPolicy(allowed_licenses=("CC-BY-4.0",)), audit_path=tmp_path / "audit.jsonl")
+    result = adi.evaluate(candidate())
+    assert result.state is CandidateState.ACCEPTED_FOR_REVIEW
+    assert "level_2_requires_explicit_human_approval" in result.reasons
+    assert adi.audit.verify()
+
+
+def test_level_2_approval_is_bound_to_reviewer_and_dataset_hash(tmp_path):
+    adi = AutonomousDataIntelligence(ADIPolicy(allowed_licenses=("CC-BY-4.0",)), audit_path=tmp_path / "audit.jsonl")
+    adi.evaluate(candidate())
+    result = adi.approve("candidate-1", reviewer="reviewer-1", expected_dataset_sha256="a" * 64)
+    assert result.state is CandidateState.ADMITTED
+    assert result.approval_id
+    assert adi.audit.verify()
+
+
+def test_approval_rejects_unknown_candidate_and_blank_reviewer(tmp_path):
+    adi = AutonomousDataIntelligence(audit_path=tmp_path / "audit.jsonl")
+    with pytest.raises(KeyError):
+        adi.approve("missing", reviewer="reviewer", expected_dataset_sha256="a" * 64)
+    with pytest.raises(ValueError):
+        adi.approve("missing", reviewer=" ", expected_dataset_sha256="a" * 64)
+
+
+def test_level_3_admits_only_when_every_gate_passes(tmp_path):
+    policy = ADIPolicy(
+        autonomy_level=AutonomyLevel.CONTROLLED, allowed_licenses=("CC-BY-4.0",),
+    )
+    adi = AutonomousDataIntelligence(policy, audit_path=tmp_path / "audit.jsonl")
+    assert adi.evaluate(candidate()).state is CandidateState.ADMITTED
+    assert adi.evaluate(candidate(candidate_id="no-license", license_id=None)).state is CandidateState.NEEDS_REVIEW
+    assert adi.evaluate(candidate(candidate_id="no-source", source_kind="web")).state is CandidateState.REJECTED
+
+
+@pytest.mark.parametrize("changes, expected", [
+    ({"duplicate": True}, CandidateState.REJECTED),
+    ({"quality_score": 0.2}, CandidateState.NEEDS_REVIEW),
+    ({"provenance_verified": False}, CandidateState.NEEDS_REVIEW),
+    ({"license_verified": False}, CandidateState.NEEDS_REVIEW),
+    ({"detected_format": "onnx_model"}, CandidateState.REJECTED),
+    ({"relevance_score": 0.1}, CandidateState.NEEDS_REVIEW),
+])
+def test_policy_gates_fail_closed(tmp_path, changes, expected):
+    policy = ADIPolicy(allowed_licenses=("CC-BY-4.0",))
+    adi = AutonomousDataIntelligence(policy, audit_path=tmp_path / "audit.jsonl")
+    assert adi.evaluate(candidate(**changes)).state is expected
+
+
+def test_policy_validates_thresholds_and_budgets():
+    with pytest.raises(ValueError):
+        ADIPolicy(minimum_quality=1.5)
+    with pytest.raises(ValueError):
+        ADIPolicy(maximum_files=0)
+
+
+def test_audit_log_detects_tampering(tmp_path):
+    path = tmp_path / "audit.jsonl"
+    audit = ADIAuditLog(path)
+    audit.append({"action": "first"})
+    audit.append({"action": "second"})
+    assert audit.verify()
+    path.write_text(path.read_text(encoding="utf-8").replace("first", "altered"), encoding="utf-8")
+    assert not audit.verify()
+
+
+def test_transition_readiness_requires_evidence_and_verified_audit(tmp_path):
+    adi = AutonomousDataIntelligence(audit_path=tmp_path / "audit.jsonl")
+    result = adi.transition_readiness(100, false_accept_rate=0.01, false_reject_rate=0.05, dry_run_passed=True, rollback_tests_passed=True)
+    assert result["ready"] is True
+    blocked = adi.transition_readiness(99, false_accept_rate=0.01, false_reject_rate=0.05, dry_run_passed=True, rollback_tests_passed=True)
+    assert blocked["ready"] is False
+
+
+def test_evaluation_records_candidate_and_policy_version(tmp_path):
+    adi = AutonomousDataIntelligence(ADIPolicy(version="2.1"), audit_path=tmp_path / "audit.jsonl")
+    result = adi.evaluate(candidate())
+    assert result.policy_version == "2.1"
+    assert adi.audit.verify()
