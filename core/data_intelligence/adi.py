@@ -244,6 +244,9 @@ class AutonomousDataIntelligence:
         relevance_score: float = 0.0,
         quality_verified: bool | None = None,
     ) -> tuple[ADICandidate, DataIntakeReport, AdmissionDecision]:
+        for name, value in (("license_verified", license_verified), ("provenance_verified", provenance_verified), ("quality_verified", quality_verified)):
+            if value is not None and not isinstance(value, bool):
+                raise ValueError(f"{name} debe ser booleano.")
         report = self.intake.inspect(source)
         structural_score = (report.valid_files / report.total_files) if report.total_files else 0.0
         structural_verified = report.total_files > 0 and report.rejected_files == 0 and bool(report.candidate_families)
