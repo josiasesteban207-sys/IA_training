@@ -99,14 +99,15 @@ def test_model_studio_advisor_generates_a_bounded_proposal(qt_app):
 
 
 def test_all_pages_share_the_canonical_heading_system(qt_app):
+    from PySide6.QtWidgets import QLabel
     from desktop.ui.main_window import MainWindow
 
     window = MainWindow()
     try:
         for page in window.pages:
-            assert page.findChildren(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "PageEyebrow")
-            assert page.findChildren(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "PageTitle")
-            assert page.findChildren(__import__("PySide6.QtWidgets", fromlist=["QLabel"]).QLabel, "PageDescription")
+            assert page.findChildren(QLabel, "PageEyebrow")
+            assert page.findChildren(QLabel, "PageTitle")
+            assert page.findChildren(QLabel, "PageDescription")
     finally:
         window.close()
         window.deleteLater()
