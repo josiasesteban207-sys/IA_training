@@ -1,12 +1,13 @@
-"""ONNX model inspection and persistent catalog integration."""
+"""ONNX model inspection and supervised architecture recommendations."""
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-    QTextEdit, QVBoxLayout, QWidget,
+    QComboBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel,
+    QMessageBox, QPushButton, QSpinBox, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from core.model_registry import ModelRegistry
+from core.planning.architecture_recommender import recommend_tabular_mlp
 from core.visualization.neural_field import OnnxModelAdapter
 
 
@@ -19,16 +20,60 @@ class ModelStudioPage(QWidget):
         root.setContentsMargins(28, 26, 28, 28)
         title = QLabel("Model Studio")
         title.setObjectName("PageTitle")
-        subtitle = QLabel("Inspección ONNX con validación de grafo y parámetros reales. No ejecuta inferencia.")
+        subtitle = QLabel(
+            "Diseña una arquitectura inicial con límites explícitos e inspecciona "
+            "modelos ONNX existentes. Las recomendaciones no inician entrenamientos."
+        )
         subtitle.setObjectName("Muted")
         subtitle.setWordWrap(True)
         root.addWidget(title)
         root.addWidget(subtitle)
-        root.addSpacing(16)
+        root.addSpacing(12)
+
+        advisor = QFrame()
+        advisor.setObjectName("Panel")
+        advisor_layout = QVBoxLayout(advisor)
+        advisor_title = QLabel("Architecture Advisor · MLP tabular")
+        advisor_title.setObjectName("Accent")
+        advisor_layout.addWidget(advisor_title)
+        advisor_form = QFormLayout()
+        self.samples_input = self._number_input(1, 1_000_000_000, 10_000)
+        self.features_input = self._number_input(1, 1_000_000, 32)
+        self.outputs_input = self._number_input(1, 100_000, 2)
+        self.parameter_budget = self._number_input(100, 100_000_000, 2_000_000)
+        self.task_input = QComboBox()
+        self.task_input.addItem("Clasificación", "classification")
+        self.task_input.addItem("Regresión", "regression")
+        advisor_form.addRow("Muestras", self.samples_input)
+        advisor_form.addRow("Características de entrada", self.features_input)
+        advisor_form.addRow("Unidades de salida", self.outputs_input)
+        advisor_form.addRow("Tarea", self.task_input)
+        advisor_form.addRow("Presupuesto máximo de parámetros", self.parameter_budget)
+        advisor_layout.addLayout(advisor_form)
+        self.recommend_button = QPushButton("Calcular arquitectura recomendada")
+        advisor_layout.addWidget(self.recommend_button)
+        self.recommendation_output = QTextEdit()
+        self.recommendation_output.setReadOnly(True)
+        self.recommendation_output.setMaximumHeight(150)
+        self.recommendation_output.setPlaceholderText(
+            "La propuesta de capas ocultas, parámetros y advertencias aparecerá aquí."
+        )
+        advisor_layout.addWidget(self.recommendation_output)
+        advisor_note = QLabel(
+            "Heurística orientativa para MLP tabular. No estima precisión, no crea pesos "
+            "y no modifica el motor de entrenamiento."
+        )
+        advisor_note.setObjectName("Muted")
+        advisor_note.setWordWrap(True)
+        advisor_layout.addWidget(advisor_note)
+        root.addWidget(advisor)
 
         panel = QFrame()
         panel.setObjectName("Panel")
         layout = QVBoxLayout(panel)
+        section_title = QLabel("ONNX Model Inspector")
+        section_title.setObjectName("Accent")
+        layout.addWidget(section_title)
         actions = QHBoxLayout()
         self.open_button = QPushButton("Abrir modelo ONNX")
         self.inspect_button = QPushButton("Inspeccionar modelo")
@@ -50,10 +95,46 @@ class ModelStudioPage(QWidget):
         layout.addWidget(self.output, 1)
         root.addWidget(panel, 1)
 
+        self.recommend_button.clicked.connect(self.recommend_architecture)
         self.open_button.clicked.connect(self.choose_model)
         self.inspect_button.clicked.connect(self.inspect_model)
         self.export_button.clicked.connect(self.export_snapshot)
         self.register_button.clicked.connect(self.register_model)
+
+    @staticmethod
+    def _number_input(minimum: int, maximum: int, value: int) -> QSpinBox:
+        control = QSpinBox()
+        control.setRange(minimum, maximum)
+        control.setValue(value)
+        return control
+
+    def recommend_architecture(self) -> None:
+        try:
+            recommendation = recommend_tabular_mlp(
+                samples=self.samples_input.value(),
+                features=self.features_input.value(),
+                outputs=self.outputs_input.value(),
+                task=self.task_input.currentData(),
+                max_parameters=self.parameter_budget.value(),
+            )
+        except (TypeError, ValueError) as error:
+            QMessageBox.warning(self, "No se pudo recomendar", str(error))
+            return
+
+        hidden = " → ".join(str(width) for width in recommendation.hidden_layers) or "sin capas ocultas"
+        lines = [
+            f"Arquitectura: {recommendation.architecture}",
+            f"Capas ocultas: {hidden}",
+            f"Unidades de salida: {recommendation.output_units}",
+            f"Parámetros estimados: {recommendation.estimated_parameters:,}",
+            f"Confianza heurística: {recommendation.confidence}",
+            "",
+            "Criterios:",
+            *[f"• {item}" for item in recommendation.rationale],
+        ]
+        if recommendation.warnings:
+            lines.extend(["", "Advertencias:", *[f"• {item}" for item in recommendation.warnings]])
+        self.recommendation_output.setPlainText("\n".join(lines))
 
     def choose_model(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(
