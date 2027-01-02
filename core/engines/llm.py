@@ -140,6 +140,7 @@ class LocalLLMSFTEngine:
             dropout=float(config.get("lora_dropout", 0.05)),
         )
         architecture_report = describe_transformer_architecture(model)
+        architecture_report["weights_source"] = "local_model_dir"
         architecture_report["fine_tuning"] = {
             "method": "LoRA",
             "target_modules": list(config["target_modules"]),
