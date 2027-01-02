@@ -148,6 +148,23 @@ class NeuralVisualizerPage(QWidget):
 
     @staticmethod
     def _format_architecture(payload: dict) -> str:
+        if payload.get("family") == "dl":
+            architecture = payload.get("architecture", {})
+            if not isinstance(architecture, dict):
+                architecture = {}
+            return "\\n".join((
+                "CONVOLUTIONAL NETWORK REPORT",
+                f"Architecture: {architecture.get('name', 'not reported')}",
+                f"Channels: {architecture.get('channels', 'not reported')}",
+                f"Batch normalization: {architecture.get('batch_norm', 'not reported')}",
+                f"Dropout: {architecture.get('dropout', 'not reported')}",
+                f"Input resolution: {payload.get('image_size', 'not reported')}",
+                f"Classes: {payload.get('class_names', 'not reported')}",
+                f"Parameters: {payload.get('parameter_count', 'not reported'):,}" if isinstance(payload.get("parameter_count"), int) else f"Parameters: {payload.get('parameter_count', 'not reported')}",
+                f"Best epoch: {payload.get('best_epoch', 'not reported')}",
+                f"Metrics: {payload.get('metrics', 'not reported')}",
+                f"Device: {payload.get('device', 'not reported')} · Precision: {payload.get('precision', 'not reported')}",
+            ))
         lines = [
             "TRANSFORMER ARCHITECTURE REPORT",
             f"Family: {payload.get('family', 'unknown')}",
