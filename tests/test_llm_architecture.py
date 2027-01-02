@@ -41,6 +41,7 @@ def test_transformer_architecture_report_captures_structure_and_trainability():
     assert report["trainable_parameters"] == 100
     assert report["frozen_parameters"] == 1000
     assert report["topology_modified"] is False
+    assert "weights_loaded_from_local_storage" not in report
 
 
 def test_transformer_architecture_requires_model_config():
