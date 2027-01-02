@@ -87,6 +87,7 @@ def test_invalid_topic_mode_search_flag_and_data_type_are_rejected():
         {"topic": "tema", "data_type": ""},
         {"topic": "tema", "search_web": "yes"},
         {"topic": "tema", "domain": ""},
+        {"topic": "tema", "domain": "example.org/path"},
     ):
         try:
             manager.investigate(**kwargs)
