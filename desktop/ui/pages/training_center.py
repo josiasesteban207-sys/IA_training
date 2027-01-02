@@ -136,10 +136,18 @@ class TrainingCenterPage(QWidget):
         dl_form.addRow("Learning rate", self.dl_learning_rate)
         dl_form.addRow("Precisión", self.dl_precision)
         dl_layout.addLayout(dl_form)
+        self.dl_preview = QTextEdit()
+        self.dl_preview.setObjectName("TechnicalOutput")
+        self.dl_preview.setReadOnly(True)
+        self.dl_preview.setMaximumHeight(125)
+        dl_layout.addWidget(self.dl_preview)
         self.choose_dl_button = QPushButton("Seleccionar carpeta de imágenes")
         self.choose_dl_button.setObjectName("SecondaryAction")
         dl_layout.addWidget(self.choose_dl_button)
         self.dl_architecture.currentIndexChanged.connect(self._update_dl_controls)
+        self.dl_channels.textChanged.connect(self._update_dl_preview)
+        self.dl_batch_norm.toggled.connect(self._update_dl_preview)
+        self.dl_dropout.valueChanged.connect(self._update_dl_preview)
         root.addWidget(self.dl_panel)
 
         self.llm_panel, llm_layout = self._panel("CONFIGURACIÓN LLM · SUPERVISED FINE-TUNING")
@@ -389,6 +397,42 @@ class TrainingCenterPage(QWidget):
         compact = self.dl_architecture.currentData() == "compact_cnn_v2"
         for control in (self.dl_channels, self.dl_batch_norm, self.dl_dropout):
             control.setVisible(compact)
+        self._update_dl_preview()
+
+    def _update_dl_preview(self, *_args):
+        if self.dl_architecture.currentData() == "baseline_cnn_v1":
+            layers = [
+                "Input RGB", "Conv2d 3→16 · ReLU · MaxPool2d",
+                "Conv2d 16→32 · ReLU · MaxPool2d",
+                "Conv2d 32→64 · ReLU", "AdaptiveAvgPool2d → Flatten",
+                "Linear 64→clases",
+            ]
+        else:
+            try:
+                channels = [int(item.strip()) for item in self.dl_channels.text().split(",") if item.strip()]
+                if not 2 <= len(channels) <= 5 or any(width < 8 or width > 512 for width in channels):
+                    raise ValueError
+            except ValueError:
+                self.dl_preview.setPlainText(
+                    "Topología pendiente: introduce entre 2 y 5 canales enteros de 8 a 512."
+                )
+                return
+            layers = ["Input RGB"]
+            previous = 3
+            for index, width in enumerate(channels, 1):
+                parts = [f"Conv2d {previous}→{width}"]
+                if self.dl_batch_norm.isChecked():
+                    parts.append("BatchNorm2d")
+                parts.extend(("ReLU", "MaxPool2d"))
+                layers.append(f"Bloque {index}: " + " · ".join(parts))
+                previous = width
+            layers.append("AdaptiveAvgPool2d → Flatten")
+            if self.dl_dropout.value() > 0:
+                layers.append(f"Dropout p={self.dl_dropout.value():.2f}")
+            layers.append(f"Linear {previous}→clases")
+        self.dl_preview.setPlainText(
+            "TOPOLOGÍA CNN · RESUMEN\n" + "\\n".join(f"{index:02d}. {layer}" for index, layer in enumerate(layers))
+        )
 
     def _build_request(self) -> TrainingRequest:
         family = self.family.currentData()
