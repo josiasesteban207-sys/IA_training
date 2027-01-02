@@ -152,7 +152,7 @@ class NeuralVisualizerPage(QWidget):
             architecture = payload.get("architecture", {})
             if not isinstance(architecture, dict):
                 architecture = {}
-            return "\\n".join((
+            return "\n".join((
                 "CONVOLUTIONAL NETWORK REPORT",
                 f"Architecture: {architecture.get('name', 'not reported')}",
                 f"Channels: {architecture.get('channels', 'not reported')}",
