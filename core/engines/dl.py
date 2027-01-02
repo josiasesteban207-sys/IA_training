@@ -288,8 +288,15 @@ class PyTorchDLEngine:
         dataset_dir = Path(str(config["dataset_dir"])).expanduser()
         artifact_dir = Path(str(config["artifact_dir"])).expanduser()
         artifact_path = artifact_dir / f"{request.experiment_id}.pt"
-        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
-            raise FileExistsError(f"El artefacto ya existe: {artifact_path}.")
+        architecture_report_path = artifact_path.with_name(
+            f"{artifact_path.stem}.architecture.json"
+        )
+        if not bool(config.get("overwrite_artifact", False)) and (
+            artifact_path.exists() or architecture_report_path.exists()
+        ):
+            raise FileExistsError(
+                f"El checkpoint o su reporte ya existe para {request.experiment_id}."
+            )
 
         samples, class_names = _collect_samples(dataset_dir)
         seed = int(config.get("seed", 42))
