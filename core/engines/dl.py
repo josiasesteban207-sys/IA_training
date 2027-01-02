@@ -6,6 +6,7 @@ existing artifacts by default.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import random
@@ -214,10 +215,14 @@ class PyTorchDLEngine:
         dataset_path = Path(dataset_dir).expanduser()
         samples, _ = _collect_samples(dataset_path)
         artifact_path = Path(artifact_dir).expanduser() / f"{request.experiment_id}.pt"
-        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
+        overwrite_artifact = bool(config.get("overwrite_artifact", False))
+        architecture_report_path = artifact_path.with_name(
+            f"{artifact_path.stem}.architecture.json"
+        )
+        if not overwrite_artifact and (artifact_path.exists() or architecture_report_path.exists()):
             raise FileExistsError(
-                f"El artefacto ya existe: {artifact_path}. "
-                "Usa otro experiment_id o autoriza overwrite_artifact."
+                f"El checkpoint o su reporte ya existe para {request.experiment_id}; "
+                "usa otro experiment_id o autoriza overwrite_artifact."
             )
 
         for name, default, minimum, maximum in (
@@ -459,6 +464,7 @@ class PyTorchDLEngine:
         }
         artifact_dir.mkdir(parents=True, exist_ok=True)
         temporary_path = artifact_path.with_name(artifact_path.name + ".tmp")
+        architecture_report_warning = None
         try:
             torch.save(
                 {
@@ -483,6 +489,35 @@ class PyTorchDLEngine:
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()
+
+        architecture_payload = {
+            "schema_version": 1,
+            "family": "dl",
+            "task": "image_classification",
+            "architecture": architecture_config,
+            "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
+            "class_names": class_names,
+            "image_size": image_size,
+            "experiment_id": request.experiment_id,
+            "best_epoch": best_epoch,
+            "metrics": metrics,
+            "device": str(device),
+            "precision": runtime.precision,
+        }
+        report_temporary_path = architecture_report_path.with_name(
+            architecture_report_path.name + ".tmp"
+        )
+        try:
+            report_temporary_path.write_text(
+                json.dumps(architecture_payload, ensure_ascii=False, indent=2) + "\\n",
+                encoding="utf-8",
+            )
+            os.replace(report_temporary_path, architecture_report_path)
+        except OSError as error:
+            architecture_report_warning = f"No se pudo guardar el reporte de arquitectura: {error}"
+        finally:
+            if report_temporary_path.exists():
+                report_temporary_path.unlink()
 
         if device.type == "cuda":
             torch.cuda.synchronize(device)
@@ -524,6 +559,8 @@ class PyTorchDLEngine:
                 "framework": "pytorch",
                 "architecture": architecture_config["name"],
                 "architecture_config": architecture_config,
+                "architecture_report_path": str(architecture_report_path) if architecture_report_path.is_file() else None,
+                "architecture_report_warning": architecture_report_warning,
                 "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
                 "device": str(device),
                 "precision": runtime.precision,
