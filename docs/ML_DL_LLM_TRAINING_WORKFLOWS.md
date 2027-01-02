@@ -5,7 +5,7 @@
 | Familia | Datos de entrada | Arquitectura / método | Salida |
 |---|---|---|---|
 | ML | CSV tabular con columna objetivo | scikit-learn; regresión, clasificación y MLP | Modelo joblib, métricas y metadatos |
-| DL | ImageFolder: una carpeta por clase | PyTorch CNN baseline o compact configurable | Checkpoint PyTorch y métricas de validación |
+| DL | ImageFolder: una carpeta por clase | PyTorch CNN baseline o compact configurable | Checkpoint PyTorch, reporte JSON de arquitectura y métricas de validación |
 | LLM | JSONL conversacional y modelo causal local | SFT local con adaptadores LoRA | Adaptador, tokenizer, fingerprint y architecture.json |
 
 ## DL: CNN configurable
@@ -16,6 +16,7 @@
 - BatchNorm y Dropout son configurables.
 - El preflight estima parámetros y almacenamiento; la resolución debe soportar las operaciones de pooling.
 - El entrenamiento inicial sigue limitado a clasificación de imágenes. No representa soporte universal para audio, vídeo o series temporales.
+- El checkpoint incluye un reporte JSON de arquitectura que puede abrirse desde Neural Visualizer.
 
 ## LLM: Transformer y LoRA
 
