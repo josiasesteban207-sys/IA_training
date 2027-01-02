@@ -21,7 +21,7 @@ def describe_transformer_architecture(model: Any) -> dict[str, Any]:
     config = getattr(model, "config", None)
     if config is None:
         raise ValueError("El modelo cargado no expone model.config.")
-    values = {}
+    values: dict[str, Any] = {}
     for field in _CONFIG_FIELDS:
         value = getattr(config, field, None)
         if value is not None:
@@ -44,6 +44,5 @@ def describe_transformer_architecture(model: Any) -> dict[str, Any]:
         "frozen_parameters": total - trainable,
         "trainable_fraction": (trainable / total) if total else 0.0,
         "topology_modified": False,
-        "weights_loaded_from_local_storage": True,
     })
     return values
