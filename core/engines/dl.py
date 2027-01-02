@@ -566,7 +566,7 @@ class PyTorchDLEngine:
                 "framework": "pytorch",
                 "architecture": architecture_config["name"],
                 "architecture_config": architecture_config,
-                "architecture_report_path": str(architecture_report_path) if architecture_report_path.is_file() else None,
+                "architecture_report_path": str(architecture_report_path) if not architecture_report_warning and architecture_report_path.is_file() else None,
                 "architecture_report_warning": architecture_report_warning,
                 "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
                 "device": str(device),
