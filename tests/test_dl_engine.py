@@ -1,3 +1,6 @@
+import json
+from pathlib import Path
+
 import pytest
 
 torch = pytest.importorskip("torch")
@@ -57,6 +60,11 @@ def test_dl_engine_trains_cpu_and_saves_checkpoint(tmp_path):
     assert result.metadata["resource_analysis"]["automated_changes"] is False
     assert (tmp_path / "models" / "telemetry" / "resource_runs.jsonl").is_file()
     assert (tmp_path / "models" / "dl-smoke-001.pt").is_file()
+    report_path = Path(result.metadata["architecture_report_path"])
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["family"] == "dl"
+    assert report["architecture"]["name"] == "baseline_cnn_v1"
+    assert report["parameter_count"] == result.metadata["parameter_count"]
 
 
 def test_dl_engine_requires_approval(tmp_path):
