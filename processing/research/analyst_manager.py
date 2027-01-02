@@ -271,8 +271,12 @@ class AnalystManager:
             raise ValueError("El tipo de información no puede estar vacío.")
         if not isinstance(search_web, bool):
             raise TypeError("search_web debe ser booleano.")
-        if domain is not None and (not isinstance(domain, str) or not domain.strip()):
-            raise ValueError("domain debe ser un dominio no vacío o None.")
+        if domain is not None:
+            if not isinstance(domain, str) or not domain.strip():
+                raise ValueError("domain debe ser un dominio no vacío o None.")
+            domain = domain.strip().lower()
+            if not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", domain):
+                raise ValueError("domain debe contener solo un nombre de dominio válido, sin ruta ni consulta.")
 
         clean_topic = topic.strip()
         ideas = self.extract_principal_ideas(clean_topic, extra_text)
