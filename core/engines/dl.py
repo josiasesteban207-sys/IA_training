@@ -6,6 +6,7 @@ existing artifacts by default.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import random
@@ -23,6 +24,11 @@ from core.telemetry.resources import ResourceMonitor
 from core.telemetry.experiment_store import ExperimentTelemetryStore
 
 from core.engines.contracts import TrainingRequest, TrainingResult
+from core.engines.dl_architecture import (
+    build_cnn,
+    estimate_cnn_parameters,
+    normalize_architecture_config,
+)
 from core.runtime.device import detect_device
 from core.runtime.torch_precision import (
     autocast_context,
@@ -99,14 +105,9 @@ def _split_samples(samples, class_names, validation_split: float, seed: int):
 
 
 
-def _parameter_count(num_classes: int) -> int:
-    """Parameter count for baseline_cnn_v1, used only for checkpoint sizing."""
-    return (
-        (3 * 16 * 3 * 3 + 16)
-        + (16 * 32 * 3 * 3 + 32)
-        + (32 * 64 * 3 * 3 + 64)
-        + (64 * num_classes + num_classes)
-    )
+def _parameter_count(num_classes: int, config) -> int:
+    """Estimate parameters for the selected CNN before allocating the model."""
+    return estimate_cnn_parameters(num_classes, normalize_architecture_config(config))
 
 
 def _resource_preflight(artifact_path: Path, samples, config, signature: CalibrationSignature, calibration_store: CalibrationStore):
@@ -122,7 +123,7 @@ def _resource_preflight(artifact_path: Path, samples, config, signature: Calibra
     )
     epochs = int(config.get("epochs", 5))
     batch_size = int(config.get("batch_size", 16))
-    parameter_bytes = _parameter_count(len({label for _, label in samples})) * 4
+    parameter_bytes = _parameter_count(len({label for _, label in samples}), config) * 4
     checkpoint_bytes = parameter_bytes + 1024 * 1024
     measured_throughput, calibration_count = calibration_store.median_throughput(signature)
     forecast = estimate_training(
@@ -174,22 +175,9 @@ def _resource_preflight(artifact_path: Path, samples, config, signature: Calibra
         ],
     }
 
-def _build_model(num_classes: int):
-    import torch.nn as nn
-
-    return nn.Sequential(
-        nn.Conv2d(3, 16, kernel_size=3, padding=1),
-        nn.ReLU(inplace=True),
-        nn.MaxPool2d(2),
-        nn.Conv2d(16, 32, kernel_size=3, padding=1),
-        nn.ReLU(inplace=True),
-        nn.MaxPool2d(2),
-        nn.Conv2d(32, 64, kernel_size=3, padding=1),
-        nn.ReLU(inplace=True),
-        nn.AdaptiveAvgPool2d((1, 1)),
-        nn.Flatten(),
-        nn.Linear(64, num_classes),
-    )
+def _build_model(num_classes: int, config):
+    """Compatibility wrapper around the configurable CNN factory."""
+    return build_cnn(num_classes, normalize_architecture_config(config))
 
 
 class PyTorchDLEngine:
@@ -205,6 +193,7 @@ class PyTorchDLEngine:
             )
         if config.get("task", "image_classification") != "image_classification":
             raise ValueError("Esta versión DL admite image_classification.")
+        architecture_config = normalize_architecture_config(config)
         dataset_dir = config.get("dataset_dir")
         artifact_dir = config.get("artifact_dir")
         neural_field_enabled = config.get("neural_field_enabled", False)
@@ -226,10 +215,14 @@ class PyTorchDLEngine:
         dataset_path = Path(dataset_dir).expanduser()
         samples, _ = _collect_samples(dataset_path)
         artifact_path = Path(artifact_dir).expanduser() / f"{request.experiment_id}.pt"
-        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
+        overwrite_artifact = bool(config.get("overwrite_artifact", False))
+        architecture_report_path = artifact_path.with_name(
+            f"{artifact_path.stem}.architecture.json"
+        )
+        if not overwrite_artifact and (artifact_path.exists() or architecture_report_path.exists()):
             raise FileExistsError(
-                f"El artefacto ya existe: {artifact_path}. "
-                "Usa otro experiment_id o autoriza overwrite_artifact."
+                f"El checkpoint o su reporte ya existe para {request.experiment_id}; "
+                "usa otro experiment_id o autoriza overwrite_artifact."
             )
 
         for name, default, minimum, maximum in (
@@ -243,6 +236,15 @@ class PyTorchDLEngine:
                 raise TypeError(f"{name} debe ser entero.")
             if not minimum <= value <= maximum:
                 raise ValueError(f"{name} debe estar entre {minimum} y {maximum}.")
+
+        image_size_config = config.get("image_size", 64)
+        if (
+            architecture_config["name"] == "compact_cnn_v2"
+            and image_size_config < 2 ** len(architecture_config["channels"])
+        ):
+            raise ValueError(
+                "image_size es demasiado pequeño para la profundidad de compact_cnn_v2."
+            )
 
         learning_rate = config.get("learning_rate", 0.001)
         if isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float)):
@@ -260,7 +262,7 @@ class PyTorchDLEngine:
         runtime = resolve_precision(device, config.get("precision", "auto"))
         signature = CalibrationSignature(
             family="dl",
-            architecture="baseline_cnn_v1",
+            architecture=architecture_config["name"],
             device=str(device),
             precision=runtime.precision,
             image_size=int(config.get("image_size", 64)),
@@ -282,11 +284,19 @@ class PyTorchDLEngine:
 
         started_at = time.perf_counter()
         config = request.config
+        architecture_config = normalize_architecture_config(config)
         dataset_dir = Path(str(config["dataset_dir"])).expanduser()
         artifact_dir = Path(str(config["artifact_dir"])).expanduser()
         artifact_path = artifact_dir / f"{request.experiment_id}.pt"
-        if artifact_path.exists() and not bool(config.get("overwrite_artifact", False)):
-            raise FileExistsError(f"El artefacto ya existe: {artifact_path}.")
+        architecture_report_path = artifact_path.with_name(
+            f"{artifact_path.stem}.architecture.json"
+        )
+        if not bool(config.get("overwrite_artifact", False)) and (
+            artifact_path.exists() or architecture_report_path.exists()
+        ):
+            raise FileExistsError(
+                f"El checkpoint o su reporte ya existe para {request.experiment_id}."
+            )
 
         samples, class_names = _collect_samples(dataset_dir)
         seed = int(config.get("seed", 42))
@@ -337,7 +347,7 @@ class PyTorchDLEngine:
         runtime = resolve_precision(device, config.get("precision", "auto"))
         signature = CalibrationSignature(
             family="dl",
-            architecture="baseline_cnn_v1",
+            architecture=architecture_config["name"],
             device=str(device),
             precision=runtime.precision,
             image_size=image_size,
@@ -351,7 +361,7 @@ class PyTorchDLEngine:
         preflight = _resource_preflight(
             artifact_path, samples, config, signature, calibration_store
         )
-        model = _build_model(len(class_names)).to(device)
+        model = _build_model(len(class_names), config).to(device)
         optimizer = torch.optim.Adam(
             model.parameters(), lr=float(config.get("learning_rate", 0.001))
         )
@@ -461,11 +471,14 @@ class PyTorchDLEngine:
         }
         artifact_dir.mkdir(parents=True, exist_ok=True)
         temporary_path = artifact_path.with_name(artifact_path.name + ".tmp")
+        architecture_report_warning = None
         try:
             torch.save(
                 {
                     "state_dict": best_state,
-                    "architecture": "baseline_cnn_v1",
+                    "architecture": architecture_config["name"],
+                    "architecture_config": architecture_config,
+                    "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
                     "class_names": class_names,
                     "image_size": image_size,
                     "experiment_id": request.experiment_id,
@@ -483,6 +496,35 @@ class PyTorchDLEngine:
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()
+
+        architecture_payload = {
+            "schema_version": 1,
+            "family": "dl",
+            "task": "image_classification",
+            "architecture": architecture_config,
+            "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
+            "class_names": class_names,
+            "image_size": image_size,
+            "experiment_id": request.experiment_id,
+            "best_epoch": best_epoch,
+            "metrics": metrics,
+            "device": str(device),
+            "precision": runtime.precision,
+        }
+        report_temporary_path = architecture_report_path.with_name(
+            architecture_report_path.name + ".tmp"
+        )
+        try:
+            report_temporary_path.write_text(
+                json.dumps(architecture_payload, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            os.replace(report_temporary_path, architecture_report_path)
+        except OSError as error:
+            architecture_report_warning = f"No se pudo guardar el reporte de arquitectura: {error}"
+        finally:
+            if report_temporary_path.exists():
+                report_temporary_path.unlink()
 
         if device.type == "cuda":
             torch.cuda.synchronize(device)
@@ -522,7 +564,11 @@ class PyTorchDLEngine:
             metadata={
                 "task": "image_classification",
                 "framework": "pytorch",
-                "architecture": "baseline_cnn_v1",
+                "architecture": architecture_config["name"],
+                "architecture_config": architecture_config,
+                "architecture_report_path": str(architecture_report_path) if not architecture_report_warning and architecture_report_path.is_file() else None,
+                "architecture_report_warning": architecture_report_warning,
+                "parameter_count": sum(parameter.numel() for parameter in model.parameters()),
                 "device": str(device),
                 "precision": runtime.precision,
                 "epochs_requested": epochs,
