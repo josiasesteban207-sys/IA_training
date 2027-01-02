@@ -1,52 +1,55 @@
-"""Web research UI with explicit offline and opt-in network modes."""
+"""Research Lab UI backed by the supervised role-based analyst manager."""
 from html import escape
 
 from PySide6.QtCore import QThread, Signal
-from desktop.ui.components import add_page_header_widgets, create_page_layout
 from PySide6.QtWidgets import (
-    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QTextBrowser,
-    QVBoxLayout, QWidget,
+    QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QPushButton, QTextBrowser, QVBoxLayout, QWidget,
 )
 
-from processing.research.researcher import AIResearcher
+from desktop.ui.components import add_page_header_widgets, create_page_layout
+from processing.research.analyst_manager import AnalystManager
 
 
 class _ResearchWorker(QThread):
-    completed = Signal(object, object)
+    completed = Signal(object)
     failed = Signal(str)
 
-    def __init__(self, topic: str, data_type: str, domain: str):
+    def __init__(self, topic: str, mode: str, data_type: str, domain: str, search_web: bool):
         super().__init__()
         self.topic = topic
+        self.mode = mode
         self.data_type = data_type
         self.domain = domain
+        self.search_web = search_web
 
     def run(self):
         try:
-            researcher = AIResearcher()
-            results = researcher.investigar(
-                self.topic, tipo_datos=self.data_type, dominio=self.domain or None
+            manager = AnalystManager()
+            report = manager.investigate(
+                topic=self.topic,
+                mode=self.mode,
+                data_type=self.data_type,
+                domain=self.domain or None,
+                search_web=self.search_web,
             )
-            self.completed.emit(results, list(researcher.errors))
+            self.completed.emit(report)
         except Exception as error:
             self.failed.emit(f"{type(error).__name__}: {error}")
 
 
 class ResearchLabPage(QWidget):
-    """Search public web sources only after the user explicitly enables it."""
+    """Offline-first research with opt-in search and visible evidence limits."""
 
     def __init__(self):
         super().__init__()
         self.worker = None
         root = create_page_layout(self)
         title = QLabel("Research Lab")
-        title.setObjectName("PageTitle")
         subtitle = QLabel(
-            "La búsqueda web es opcional. Los resultados son fuentes candidatas, "
-            "no evidencia verificada ni datos de entrenamiento."
+            "Coordina seis perspectivas de análisis. El modo offline no consulta la red; "
+            "DuckDuckGo es opcional y sus resultados permanecen como fuentes no verificadas."
         )
-        subtitle.setObjectName("Muted")
-        subtitle.setWordWrap(True)
         add_page_header_widgets(root, "RESEARCH & DISCOVERY", title, subtitle)
 
         panel = QFrame()
@@ -60,107 +63,125 @@ class ResearchLabPage(QWidget):
         form = QFormLayout()
         form.setHorizontalSpacing(18)
         form.setVerticalSpacing(11)
-        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
         self.topic = QLineEdit()
-        self.topic.setPlaceholderText("Ej. modelos ligeros de visión por computadora")
-        self.data_type = QLineEdit("machine learning")
-        self.domain = QLineEdit()
-        self.domain.setPlaceholderText("Opcional: limitar al dominio, ej. fao.org")
+        self.topic.setPlaceholderText("Ej. arquitecturas Transformer eficientes")
+        self.data_type = QLineEdit("LLM")
+        self.mode = QComboBox()
+        self.mode.addItem("Investigación puntual · conceptos y aplicaciones", "targeted")
+        self.mode.addItem("Investigación técnica · métodos y benchmarks", "technical")
         self.source_mode = QComboBox()
-        self.source_mode.addItem("Sin búsqueda web · modo offline", "offline")
-        self.source_mode.addItem("DuckDuckGo · búsqueda web", "duckduckgo")
+        self.source_mode.addItem("Offline · sin solicitudes de red", False)
+        self.source_mode.addItem("DuckDuckGo · búsqueda web bajo demanda", True)
+        self.domain = QLineEdit()
+        self.domain.setPlaceholderText("Opcional: arxiv.org")
         form.addRow("Tema", self.topic)
+        form.addRow("Modo de análisis", self.mode)
         form.addRow("Tipo de información", self.data_type)
-        form.addRow("Fuente de búsqueda", self.source_mode)
-        form.addRow("Limitar a sitio web", self.domain)
+        form.addRow("Fuentes", self.source_mode)
+        form.addRow("Limitar dominio", self.domain)
         layout.addLayout(form)
-        self.search_button = QPushButton("Buscar en la web")
-        self.search_button.setObjectName("PrimaryAction")
-        self.search_button.setEnabled(False)
+
         actions = QHBoxLayout()
-        actions.addWidget(self.search_button)
+        self.run_button = QPushButton("Ejecutar análisis")
+        self.run_button.setObjectName("PrimaryAction")
+        actions.addWidget(self.run_button)
         actions.addStretch(1)
         layout.addLayout(actions)
         self.status = QLabel(
-            "Modo offline activo. No se realizarán solicitudes de red. "
-            "Selecciona DuckDuckGo para habilitar la búsqueda web."
+            "Offline activo. El gestor puede analizar el tema y preparar consultas sin conectarse a internet."
         )
         self.status.setObjectName("Muted")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
-        results_heading = QLabel("FUENTES CANDIDATAS")
-        results_heading.setObjectName("SectionEyebrow")
-        layout.addWidget(results_heading)
         self.results = QTextBrowser()
         self.results.setObjectName("TechnicalOutput")
         self.results.setOpenExternalLinks(True)
-        self.results.setPlaceholderText("Los resultados y enlaces aparecerán aquí.")
+        self.results.setPlaceholderText("El informe de los seis analistas aparecerá aquí.")
         layout.addWidget(self.results, 1)
         root.addWidget(panel, 1)
-        self.search_button.clicked.connect(self.search)
+
         self.source_mode.currentIndexChanged.connect(self._update_source_mode)
+        self.run_button.clicked.connect(self.run_research)
 
     def _update_source_mode(self, _index=None):
-        web_enabled = self.source_mode.currentData() == "duckduckgo"
-        self.search_button.setEnabled(web_enabled)
-        if web_enabled:
-            self.status.setText(
-                "Búsqueda web habilitada bajo demanda mediante DuckDuckGo. "
-                "Los resultados requieren revisión antes de usarse como datos."
-            )
-        else:
-            self.status.setText(
-                "Modo offline activo. No se realizarán solicitudes de red."
-            )
+        enabled = bool(self.source_mode.currentData())
+        self.status.setText(
+            "Búsqueda web habilitada bajo demanda. Los resultados no se verifican ni pasan al entrenamiento."
+            if enabled else
+            "Offline activo. El gestor no realizará solicitudes de red."
+        )
 
-    def search(self):
-        if self.source_mode.currentData() != "duckduckgo":
-            self.status.setText(
-                "Búsqueda cancelada: el modo offline no permite solicitudes de red."
-            )
-            return
+    def run_research(self):
         topic = self.topic.text().strip()
         data_type = self.data_type.text().strip()
-        domain = self.domain.text().strip()
         if not topic or not data_type:
             self.status.setText("Completa el tema y el tipo de información.")
             return
         if self.worker is not None and self.worker.isRunning():
-            self.status.setText("Ya existe una búsqueda en curso.")
+            self.status.setText("Ya existe un análisis en curso.")
             return
-        self.search_button.setEnabled(False)
-        self.status.setText("Consultando fuentes públicas mediante DuckDuckGo…")
+        search_web = bool(self.source_mode.currentData())
+        domain = self.domain.text().strip()
+        self.run_button.setEnabled(False)
+        self.status.setText("Coordinando los seis roles de análisis…")
         self.results.clear()
-        self.worker = _ResearchWorker(topic, data_type, domain)
-        self.worker.completed.connect(self._on_results)
+        self.worker = _ResearchWorker(
+            topic, self.mode.currentData(), data_type, domain, search_web
+        )
+        self.worker.completed.connect(self._on_report)
         self.worker.failed.connect(self._on_error)
-        self.worker.finished.connect(lambda: self.search_button.setEnabled(
-            self.source_mode.currentData() == "duckduckgo"
-        ))
+        self.worker.finished.connect(lambda: self.run_button.setEnabled(True))
         self.worker.start()
 
-    def _on_results(self, results, errors):
-        if not results:
-            self.status.setText("La búsqueda terminó sin resultados.")
-            if errors:
-                self.results.setPlainText("\n".join(errors))
-            return
-        blocks = []
-        for index, result in enumerate(results, 1):
-            title = escape(result.titulo)
-            url = escape(result.url, quote=True)
-            description = escape(result.descripcion)
+    def _on_report(self, report):
+        blocks = [
+            f"<h2>{escape(report.topic)}</h2>",
+            f"<p><b>Modo:</b> {escape(report.mode)} · "
+            f"<b>Fuentes candidatas:</b> {len(report.sources)} · "
+            "<b>Elegible para entrenamiento:</b> No</p>",
+            "<h3>Ideas principales</h3><p>"
+            + escape(", ".join(report.principal_ideas) or "Sin términos candidatos") + "</p>",
+            "<h3>Consultas preparadas</h3><ul>"
+            + "".join(f"<li>{escape(query)}</li>" for query in report.queries) + "</ul>",
+            "<h3>Gestor de Analistas</h3>",
+        ]
+        for analyst in report.analysts:
             blocks.append(
-                f"<h3>{index}. {title}</h3>"
-                f"<p>{description or 'Sin descripción proporcionada por el buscador.'}</p>"
-                f'<p><a href="{url}">{url}</a></p><hr>'
+                f"<h4>{escape(analyst.role)}</h4>"
+                f"<p><b>Objetivo:</b> {escape(analyst.objective)}</p><ul>"
+                + "".join(f"<li>{escape(item)}</li>" for item in analyst.findings)
+                + "</ul>"
             )
+            if analyst.questions:
+                blocks.append(
+                    "<p><b>Preguntas abiertas:</b> "
+                    + " · ".join(escape(item) for item in analyst.questions) + "</p>"
+                )
+            if analyst.evidence_urls:
+                blocks.append(
+                    "<p><b>URLs relacionadas:</b> "
+                    + " · ".join(
+                        f'<a href="{escape(url, quote=True)}">{escape(url)}</a>'
+                        for url in analyst.evidence_urls
+                    ) + "</p>"
+                )
+        if report.sources:
+            blocks.append("<h3>Fuentes candidatas no verificadas</h3>")
+            for source in report.sources:
+                blocks.append(
+                    f"<p><b>{escape(source.title)}</b> · {escape(source.domain)}<br>"
+                    f"{escape(source.description)}<br>"
+                    f'<a href="{escape(source.url, quote=True)}">{escape(source.url)}</a></p>'
+                )
+        blocks.append("<h3>Limitaciones y controles</h3><ul>")
+        blocks.extend(f"<li>{escape(item)}</li>" for item in report.limitations)
+        blocks.append("</ul>")
         self.results.setHtml("".join(blocks))
-        suffix = f" · {len(errors)} consulta(s) fallaron" if errors else ""
         self.status.setText(
-            f"{len(results)} resultados únicos. Son candidatos sin verificación editorial{suffix}."
+            f"Informe generado: {len(report.analysts)} roles · {len(report.sources)} fuentes candidatas · "
+            "sin ingestión automática de datos."
         )
 
     def _on_error(self, message):
-        self.status.setText("No se pudo completar la búsqueda.")
+        self.status.setText("No se pudo completar el análisis.")
         self.results.setPlainText(message)
