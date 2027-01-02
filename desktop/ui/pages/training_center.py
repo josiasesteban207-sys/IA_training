@@ -431,7 +431,7 @@ class TrainingCenterPage(QWidget):
                 layers.append(f"Dropout p={self.dl_dropout.value():.2f}")
             layers.append(f"Linear {previous}→clases")
         self.dl_preview.setPlainText(
-            "TOPOLOGÍA CNN · RESUMEN\n" + "\\n".join(f"{index:02d}. {layer}" for index, layer in enumerate(layers))
+            "TOPOLOGÍA CNN · RESUMEN\n" + "\n".join(f"{index:02d}. {layer}" for index, layer in enumerate(layers))
         )
 
     def _build_request(self) -> TrainingRequest:
