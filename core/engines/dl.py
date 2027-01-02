@@ -516,7 +516,7 @@ class PyTorchDLEngine:
         )
         try:
             report_temporary_path.write_text(
-                json.dumps(architecture_payload, ensure_ascii=False, indent=2) + "\\n",
+                json.dumps(architecture_payload, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
             os.replace(report_temporary_path, architecture_report_path)
