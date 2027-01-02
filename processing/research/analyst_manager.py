@@ -127,15 +127,24 @@ class AnalystManager:
         for item in results:
             if not item.url or item.url in seen:
                 continue
-            parsed = urlparse(item.url)
-            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            try:
+                parsed = urlparse(item.url)
+                hostname = parsed.hostname
+            except ValueError:
+                continue
+            if (
+                parsed.scheme not in {"http", "https"}
+                or not hostname
+                or parsed.username
+                or parsed.password
+            ):
                 continue
             seen.add(item.url)
             sources.append(CandidateSource(
                 title=item.titulo.strip() or item.url,
                 url=item.url,
                 description=item.descripcion.strip(),
-                domain=parsed.hostname.lower(),
+                domain=hostname.lower(),
             ))
         return sources
 
