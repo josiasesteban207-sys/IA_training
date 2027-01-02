@@ -116,3 +116,15 @@ def test_report_serialization_is_json_friendly_and_never_training_eligible():
     assert payload["analysts"][0]["analyst_id"] == "research"
     assert payload["analysts"][0]["status"] == "provisional"
     assert payload["sources"] == []
+
+
+def test_source_normalization_rejects_unsafe_and_non_http_urls():
+    sources = AnalystManager._normalize_sources([
+        SearchResult("Credentials", "https://user:pass@example.org/a", "bad"),
+        SearchResult("FTP", "ftp://example.org/file", "bad"),
+        SearchResult("Malformed", "https://[broken", "bad"),
+        SearchResult("Valid", "https://example.org/paper", "safe candidate"),
+    ])
+
+    assert len(sources) == 1
+    assert sources[0].domain == "example.org"
