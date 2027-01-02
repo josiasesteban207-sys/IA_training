@@ -439,6 +439,7 @@ class TrainingCenterPage(QWidget):
         artifact_dir = self.artifact_dir.text().strip()
         if not artifact_dir:
             raise ValueError("Indica una carpeta de artefactos.")
+        experiment_id = "desktop-" + uuid.uuid4().hex[:12]
         config = {"artifact_dir": artifact_dir}
 
         if family == "ml":
@@ -490,6 +491,7 @@ class TrainingCenterPage(QWidget):
             config.update({
                 "model_dir": str(self.model_path),
                 "dataset_path": str(self.llm_dataset_path),
+                "artifact_dir": str(Path(artifact_dir) / f"{experiment_id}_adapter"),
                 "target_modules": modules,
                 "lora_rank": self.llm_rank.value(),
                 "lora_alpha": self.llm_alpha.value(),
@@ -506,7 +508,6 @@ class TrainingCenterPage(QWidget):
         else:
             raise ValueError("Familia de entrenamiento desconocida.")
 
-        experiment_id = "desktop-" + uuid.uuid4().hex[:12]
         request = TrainingRequest(
             experiment_id=experiment_id,
             model_family=family,
